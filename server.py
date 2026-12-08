@@ -67,6 +67,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEMORY_FILE = os.path.join(BASE_DIR, "memory.json")
 BEFORE_SCREEN_CAPTURE = None
 AFTER_SCREEN_CAPTURE = None
+SUMMON_WINDOW_CALLBACK = None
 LIVE_SCREEN_TRIGGERS = (
     "appraise my screen",
     "appraise screen",
@@ -768,6 +769,16 @@ def _capture_screen_jpeg_b64() -> str:
 @app.get("/")
 async def serve_index():
     return FileResponse(os.path.join(BASE_DIR, "index.html"))
+
+
+@app.get("/summon")
+async def summon_window():
+    if callable(SUMMON_WINDOW_CALLBACK):
+        try:
+            await asyncio.to_thread(SUMMON_WINDOW_CALLBACK)
+        except Exception as exc:
+            print(f"[Great Sage] Summon callback error ({type(exc).__name__}): {exc}")
+    return {"status": "summoned"}
 
 
 @app.post("/chat")

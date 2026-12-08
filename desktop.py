@@ -8,6 +8,15 @@ import threading
 import time
 import urllib.request
 
+# Enable Windows DPI awareness before initializing pywebview so scaling (125%/150%) never shifts the HUD
+try:
+    ctypes.windll.shcore.SetProcessDpiAwareness(1)  # PROCESS_SYSTEM_DPI_AWARE
+except Exception:
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
@@ -24,12 +33,47 @@ import server
 HOST = "127.0.0.1"
 PORT = 8000
 APP_URL = f"http://{HOST}:{PORT}/"
+SUMMON_URL = f"http://{HOST}:{PORT}/summon"
 ICON_PATH = os.path.join(BASE_DIR, "great_sage.ico")
+MUTEX_NAME = "Local\\GreatSageDesktopSingleInstanceMutex"
+_SINGLE_INSTANCE_MUTEX = None
 
 HUD_WIDTH = 680
 HUD_HEIGHT = 460
 EXPANDED_WIDTH = 1120
 EXPANDED_HEIGHT = 760
+
+
+def acquire_single_instance_lock() -> bool:
+    """Acquire a named Windows mutex. Returns False if another instance is already running."""
+    global _SINGLE_INSTANCE_MUTEX
+    ERROR_ALREADY_EXISTS = 183
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = [
+            wintypes.LPVOID,
+            wintypes.BOOL,
+            wintypes.LPCWSTR,
+        ]
+        kernel32.CreateMutexW.restype = wintypes.HANDLE
+        handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+        last_err = ctypes.get_last_error()
+        if handle:
+            _SINGLE_INSTANCE_MUTEX = handle
+        if last_err == ERROR_ALREADY_EXISTS:
+            return False
+    except Exception:
+        pass
+    return True
+
+
+def wake_existing_instance() -> None:
+    """Ask the already-running Great Sage desktop instance to pop to the front."""
+    try:
+        with urllib.request.urlopen(SUMMON_URL, timeout=1.5):
+            pass
+    except Exception:
+        pass
 
 
 def is_port_listening(host: str, port: int) -> bool:
@@ -57,15 +101,29 @@ def wait_for_server(url: str, timeout: float = 10.0) -> bool:
     return False
 
 
-def get_centered_coords(width: int, height: int) -> tuple[int, int]:
+def get_workarea_centered_bounds(
+    target_w: int, target_h: int
+) -> tuple[int, int, int, int]:
+    """Return (x, y, w, h) clamped and centered within the usable desktop work area (excluding taskbar)."""
+    SPI_GETWORKAREA = 0x0030
+    rect = wintypes.RECT()
     try:
-        screen_w = ctypes.windll.user32.GetSystemMetrics(0)
-        screen_h = ctypes.windll.user32.GetSystemMetrics(1)
+        ok = ctypes.windll.user32.SystemParametersInfoW(
+            SPI_GETWORKAREA, 0, ctypes.byref(rect), 0
+        )
+        if not ok:
+            raise OSError("SPI_GETWORKAREA failed")
+        work_left, work_top = rect.left, rect.top
+        work_w = max(320, rect.right - rect.left)
+        work_h = max(320, rect.bottom - rect.top)
     except Exception:
-        screen_w, screen_h = 1920, 1080
-    x = max(0, (screen_w - width) // 2)
-    y = max(0, (screen_h - height) // 2)
-    return x, y
+        work_left, work_top, work_w, work_h = 0, 0, 1920, 1040
+
+    w = max(320, min(target_w, work_w - 48))
+    h = max(320, min(target_h, work_h - 48))
+    x = work_left + (work_w - w) // 2
+    y = work_top + (work_h - h) // 2
+    return x, y, w, h
 
 
 def create_tray_icon_image() -> Image.Image:
@@ -189,6 +247,10 @@ def apply_window_icon(window_title: str = "Great Sage") -> None:
 
 
 def main() -> None:
+    if not acquire_single_instance_lock():
+        wake_existing_instance()
+        sys.exit(0)
+
     if not is_port_listening(HOST, PORT):
         server_thread = threading.Thread(target=start_backend_server, daemon=True)
         server_thread.start()
@@ -203,8 +265,10 @@ def main() -> None:
         win = window_ref["window"]
         if win is None:
             return
-        w, h = (EXPANDED_WIDTH, EXPANDED_HEIGHT) if expanded else (HUD_WIDTH, HUD_HEIGHT)
-        x, y = get_centered_coords(w, h)
+        target_w, target_h = (
+            (EXPANDED_WIDTH, EXPANDED_HEIGHT) if expanded else (HUD_WIDTH, HUD_HEIGHT)
+        )
+        x, y, w, h = get_workarea_centered_bounds(target_w, target_h)
         try:
             win.restore()
         except Exception:
@@ -270,12 +334,12 @@ def main() -> None:
             position_and_show(expanded=expanded)
             return {"expanded": expanded}
 
-    init_x, init_y = get_centered_coords(HUD_WIDTH, HUD_HEIGHT)
+    init_x, init_y, init_w, init_h = get_workarea_centered_bounds(HUD_WIDTH, HUD_HEIGHT)
     window = webview.create_window(
         "Great Sage",
         APP_URL,
-        width=HUD_WIDTH,
-        height=HUD_HEIGHT,
+        width=init_w,
+        height=init_h,
         x=init_x,
         y=init_y,
         min_size=(540, 400),
@@ -309,9 +373,10 @@ def main() -> None:
                 pass
         os._exit(0)
 
-    # Wire Live Screen Appraisal hooks so Great Sage hides cleanly during capture and restores after
+    # Wire Live Screen Appraisal & single-instance summon hooks
     server.BEFORE_SCREEN_CAPTURE = hide_window
     server.AFTER_SCREEN_CAPTURE = restore_current_hud
+    server.SUMMON_WINDOW_CALLBACK = summon_hud
 
     # Intercept window close button to minimize quietly to system tray
     window.events.closing += on_closing
