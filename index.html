@@ -1,0 +1,2009 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Great Sage — Raphael AI</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: radial-gradient(
+          circle at center,
+          #080912 0%,
+          #020205 55%,
+          #000000 100%
+        );
+        color: #e6f4f1;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px;
+        overflow: hidden;
+      }
+
+      /* Full-Viewport Mind-Space Background Canvas */
+      #bgCanvas {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        z-index: 0;
+        pointer-events: none;
+        transform: translateZ(0);
+        will-change: transform;
+      }
+
+      /* Top Bar (minimal controls tucked in top-right) */
+      .top-bar {
+        position: fixed;
+        top: 16px;
+        right: 20px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        z-index: 20;
+      }
+      .top-bar button {
+        background: rgba(255, 200, 80, 0.08);
+        border: 1px solid rgba(255, 200, 80, 0.3);
+        color: rgba(255, 224, 138, 0.9);
+        padding: 6px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        white-space: nowrap;
+        backdrop-filter: blur(6px);
+        transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+      }
+      .top-bar button:hover {
+        background: rgba(255, 200, 80, 0.2);
+        border-color: rgba(255, 200, 80, 0.55);
+        color: #fff3d1;
+      }
+      @media (max-width: 480px) {
+        .top-bar {
+          top: 10px;
+          right: 12px;
+        }
+      }
+
+      /* Hero & Compact Orb Stage */
+      .orb-stage {
+        position: relative;
+        z-index: 2;
+        flex: 1 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        pointer-events: none;
+        transform: translateZ(0);
+        will-change: transform, flex-grow;
+        transition: flex-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      body.chat-active .orb-stage {
+        flex: 0 0 auto;
+      }
+
+      /* Glowing Magic Circle */
+      .orb-container {
+        position: relative;
+        z-index: 2;
+        width: 220px;
+        height: 220px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 8px 0;
+        overflow: visible;
+        isolation: isolate;
+        transform: scale(1.55);
+        transform-origin: center center;
+        will-change: transform;
+        transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      body.chat-active .orb-container {
+        transform: scale(1);
+      }
+      .orb-canvas {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 320px;
+        height: 320px;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+      }
+      .orb-canvas-back {
+        z-index: 1;
+      }
+      .orb-svg {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        pointer-events: none;
+        transform: translateZ(0);
+        filter: drop-shadow(0 0 4px rgba(255, 214, 102, 0.14));
+        will-change: transform, filter;
+      }
+      .orb-canvas-front {
+        z-index: 3;
+        mix-blend-mode: screen;
+      }
+      .mc-ring-group {
+        transform-box: view-box;
+        transform-origin: 0px 0px;
+        will-change: transform;
+      }
+      .mc-core-group {
+        transform-box: view-box;
+        transform-origin: 0px 0px;
+        will-change: transform, opacity;
+      }
+
+      .status {
+        position: relative;
+        z-index: 5;
+        font-size: 0.85rem;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: #ffd875;
+        text-shadow: 0 0 12px rgba(255, 196, 70, 0.45);
+        margin-top: 68px;
+        margin-bottom: 6px;
+        text-align: center;
+        transition: margin-top 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      body.chat-active .status {
+        margin-top: 2px;
+      }
+
+      @media (max-width: 480px), (max-height: 700px) {
+        .orb-container {
+          width: 176px;
+          height: 176px;
+          transform: scale(1.42);
+        }
+        .orb-canvas {
+          width: 256px;
+          height: 256px;
+        }
+        .status {
+          margin-top: 44px;
+        }
+      }
+
+      /* Borderless Anime Subtitle HUD */
+      .chat-box {
+        position: relative;
+        z-index: 5;
+        width: 100%;
+        max-width: 740px;
+        flex: 0 0 0px;
+        min-height: 0;
+        overflow: hidden;
+        opacity: 0;
+        pointer-events: none;
+        background: transparent;
+        border: none;
+        padding: 0 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        margin-bottom: 0;
+        -webkit-mask-image: linear-gradient(to bottom, transparent, black 18%);
+        mask-image: linear-gradient(to bottom, transparent, black 18%);
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 204, 77, 0.18) transparent;
+        transition:
+          flex-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.45s ease,
+          padding 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+          margin-bottom 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      body.chat-active .chat-box {
+        flex: 1 1 0px;
+        overflow-y: auto;
+        opacity: 1;
+        pointer-events: auto;
+        padding: 32px 20px 18px;
+        margin-bottom: 14px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .orb-stage,
+        .orb-container,
+        .status,
+        .chat-box {
+          transition-duration: 0.12s;
+        }
+      }
+      .chat-box::-webkit-scrollbar {
+        width: 5px;
+      }
+      .chat-box::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .chat-box::-webkit-scrollbar-thumb {
+        background: rgba(255, 204, 77, 0.18);
+        border-radius: 999px;
+      }
+      .msg {
+        white-space: pre-wrap;
+        animation: subtitleFadeIn 0.28s ease-out;
+      }
+      @keyframes subtitleFadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .msg {
+          animation: none;
+        }
+      }
+      .msg.user {
+        align-self: center;
+        background: rgba(20, 120, 118, 0.16);
+        border: 1px solid rgba(90, 230, 200, 0.22);
+        color: rgba(168, 238, 226, 0.86);
+        font-size: 0.88rem;
+        line-height: 1.45;
+        padding: 6px 16px;
+        border-radius: 999px;
+        max-width: 78%;
+        text-align: center;
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+      }
+      .msg.ai {
+        align-self: center;
+        background: transparent;
+        border: none;
+        padding: 4px 12px;
+        max-width: 92%;
+        text-align: center;
+        color: #f8fafc;
+        font-size: 1.15rem;
+        line-height: 1.6;
+        letter-spacing: 0.2px;
+        text-shadow:
+          0 2px 6px rgba(0, 0, 0, 0.9),
+          0 0 18px rgba(0, 0, 0, 0.55);
+      }
+      .sage-keyword {
+        color: #ffd875;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        text-shadow:
+          0 0 12px rgba(255, 216, 117, 0.65),
+          0 2px 6px rgba(0, 0, 0, 0.92);
+      }
+      .sage-highlight {
+        color: #fff6d6;
+        font-weight: 600;
+        text-shadow:
+          0 0 10px rgba(255, 224, 138, 0.38),
+          0 2px 6px rgba(0, 0, 0, 0.92);
+      }
+
+      /* Sleek Glass Pill HUD Input Bar */
+      .input-bar {
+        position: relative;
+        z-index: 5;
+        flex-shrink: 0;
+        width: 100%;
+        max-width: 680px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 6px;
+        background: rgba(5, 16, 24, 0.58);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 204, 77, 0.25);
+        border-radius: 999px;
+        transition:
+          border-color 0.25s ease,
+          box-shadow 0.25s ease,
+          background 0.25s ease;
+      }
+      .input-bar:focus-within {
+        border-color: rgba(255, 204, 77, 0.62);
+        background: rgba(6, 20, 29, 0.72);
+        box-shadow:
+          0 0 22px rgba(255, 196, 70, 0.22),
+          inset 0 0 12px rgba(255, 204, 77, 0.08);
+      }
+      .input-bar input {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        color: #f8fafc;
+        padding: 8px 10px;
+        font-size: 0.96rem;
+        outline: none;
+      }
+      .input-bar input::placeholder {
+        color: rgba(210, 232, 230, 0.45);
+      }
+      .input-bar button {
+        background: rgba(255, 204, 77, 0.1);
+        color: #ffd875;
+        border: 1px solid rgba(255, 204, 77, 0.42);
+        padding: 7px 18px;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          background 0.2s ease,
+          border-color 0.2s ease,
+          color 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+      .input-bar button:hover {
+        background: rgba(255, 204, 77, 0.22);
+        border-color: rgba(255, 216, 117, 0.75);
+        color: #fff6d6;
+        box-shadow: 0 0 14px rgba(255, 204, 77, 0.22);
+      }
+      .input-bar button.mic {
+        background: rgba(90, 230, 200, 0.08);
+        color: #7efce0;
+        border: 1px solid rgba(90, 230, 200, 0.35);
+        padding: 7px 14px;
+      }
+      .input-bar button.mic:hover {
+        background: rgba(90, 230, 200, 0.18);
+        border-color: rgba(126, 252, 224, 0.68);
+        box-shadow: 0 0 14px rgba(90, 230, 200, 0.2);
+      }
+      .input-bar button.mic.listening {
+        background: rgba(255, 77, 77, 0.28);
+        color: #fff;
+        border-color: rgba(255, 107, 107, 0.85);
+        box-shadow: 0 0 16px rgba(255, 77, 77, 0.35);
+      }
+      @media (max-width: 480px) {
+        .msg.ai {
+          font-size: 1.02rem;
+        }
+        .input-bar button {
+          padding: 7px 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="bgCanvas" aria-hidden="true"></canvas>
+
+    <div class="top-bar">
+      <button id="voiceToggle" onclick="toggleVoice()">Voice: ON</button>
+      <button onclick="clearChat()">Clear Chat</button>
+    </div>
+
+    <div class="orb-stage">
+      <div class="orb-container" id="orb" aria-hidden="true">
+        <canvas class="orb-canvas orb-canvas-back" id="orbCanvasBack"></canvas>
+        <svg
+          class="orb-svg"
+          id="orbSvg"
+          viewBox="-200 -200 400 400"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <defs>
+            <radialGradient id="mcChamberGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+              <stop offset="26%" stop-color="#fff0a8" stop-opacity="0.88" />
+              <stop offset="62%" stop-color="#c97a16" stop-opacity="0.72" />
+              <stop offset="88%" stop-color="#6b3406" stop-opacity="0.78" />
+              <stop offset="100%" stop-color="#ffcf5c" stop-opacity="0.92" />
+            </radialGradient>
+
+            <radialGradient id="mcCoreBloom" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+              <stop offset="35%" stop-color="#fff3b0" stop-opacity="0.7" />
+              <stop offset="70%" stop-color="#ffaa22" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#ff9900" stop-opacity="0" />
+            </radialGradient>
+
+            <linearGradient id="mcGoldRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fff4bf" />
+              <stop offset="50%" stop-color="#ffbe3b" />
+              <stop offset="100%" stop-color="#ffe794" />
+            </linearGradient>
+
+            <filter id="mcCoreGlow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="4.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- Outer ethereal counter-rotating rune & guide ring -->
+          <g class="mc-ring-group" id="mcRingOuter"></g>
+
+          <!-- Primary golden arcane rune band -->
+          <g class="mc-ring-group" id="mcRingRunes"></g>
+
+          <!-- Inner geometric filigree & tick ring -->
+          <g class="mc-ring-group" id="mcRingInner"></g>
+
+          <!-- Glowing golden-white dodecagon core -->
+          <g class="mc-core-group" id="mcCoreGroup"></g>
+        </svg>
+        <canvas class="orb-canvas orb-canvas-front" id="orbCanvasFront"></canvas>
+      </div>
+      <div class="status" id="status">Notice. Awaiting Input.</div>
+    </div>
+
+    <div class="chat-box" id="chatBox"></div>
+
+    <div class="input-bar">
+      <button class="mic" id="micBtn" onclick="startListening()">
+        🎙️ Speak
+      </button>
+      <input
+        id="userInput"
+        type="text"
+        placeholder="Ask Great Sage anything..."
+        onkeydown="if (event.key === 'Enter') sendMessage();"
+      />
+      <button onclick="sendMessage()">Send</button>
+    </div>
+
+    <script>
+      const SYSTEM_PROMPT = `You are Great Sage (Raphael), an ultra-intelligent, analytical AI assistant inspired by That Time I Got Reincarnated as a Slime.
+- Begin key statements with "Notice.", "Report.", or "Answer." when appropriate.
+- Keep your tone calm, objective, slightly robotic, and loyal.
+- Be concise and clear so your responses sound great when spoken aloud.`;
+
+      let messages = [{ role: "system", content: SYSTEM_PROMPT }];
+      let voiceEnabled = true;
+
+      const CHAT_ENDPOINT = "http://127.0.0.1:8000/chat";
+      const TTS_ENDPOINT = "http://127.0.0.1:8000/tts";
+      const DEFAULT_EDGE_VOICE = "en-US-AriaNeural";
+      const FALLBACK_VOICE_PRIORITY = [
+        "google uk english female",
+        "google us english",
+        "microsoft aria",
+        "microsoft zira",
+      ];
+
+      let fallbackVoice = null;
+      let audioCtx = null;
+      let analyserNode = null;
+      let voiceFreqData = null;
+      let dryGainNode = null;
+      let wetGainNode = null;
+      let convolverNode = null;
+      let currentAudioSource = null;
+      let ttsAbortController = null;
+      let speechToken = 0;
+
+      // Real-time Voice Resonance state (0.0 to 1.0, smoothly interpolated)
+      let voiceLevel = 0;
+      let isVoicePlaying = false;
+      let voiceRafId = null;
+
+      const chatBox = document.getElementById("chatBox");
+      const orb = document.getElementById("orb");
+      const statusEl = document.getElementById("status");
+      const userInput = document.getElementById("userInput");
+
+      // Prepare browser speechSynthesis fallback voice in the background
+      function loadFallbackVoice() {
+        if (!("speechSynthesis" in window)) return;
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices.length) return;
+        const enVoices = voices.filter((v) => /^en\b/i.test(v.lang));
+        const pool = enVoices.length ? enVoices : voices;
+
+        for (const pattern of FALLBACK_VOICE_PRIORITY) {
+          const match = pool.find((v) =>
+            v.name.toLowerCase().includes(pattern),
+          );
+          if (match) {
+            fallbackVoice = match;
+            return;
+          }
+        }
+        fallbackVoice =
+          pool.find((v) => /female/i.test(v.name)) ||
+          voices.find((v) => /female/i.test(v.name)) ||
+          pool[0];
+      }
+
+      if ("speechSynthesis" in window) {
+        loadFallbackVoice();
+        window.speechSynthesis.onvoiceschanged = loadFallbackVoice;
+      }
+
+      // Synthesize subtle stereo ethereal reverb impulse response (~18% wet mix)
+      function createEtherealImpulse(ctx, duration = 1.65, decay = 3.2) {
+        const sampleRate = ctx.sampleRate;
+        const length = Math.floor(sampleRate * duration);
+        const preDelaySamples = Math.floor(sampleRate * 0.018);
+        const impulse = ctx.createBuffer(2, length, sampleRate);
+
+        for (let ch = 0; ch < 2; ch++) {
+          const data = impulse.getChannelData(ch);
+          let lp = 0;
+          for (let i = preDelaySamples; i < length; i++) {
+            const t = (i - preDelaySamples) / (length - preDelaySamples);
+            const env = Math.pow(1 - t, decay);
+            // Soft one-pole low-pass on stereo noise for a smooth, airy tail
+            const white = Math.random() * 2 - 1;
+            lp = lp * 0.62 + white * 0.38;
+            data[i] = lp * env;
+          }
+        }
+        return impulse;
+      }
+
+      function ensureAudioGraph() {
+        if (!audioCtx) {
+          const AudioContextClass =
+            window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+
+          analyserNode = audioCtx.createAnalyser();
+          analyserNode.fftSize = 256;
+          analyserNode.smoothingTimeConstant = 0.8;
+          voiceFreqData = new Uint8Array(analyserNode.frequencyBinCount);
+
+          dryGainNode = audioCtx.createGain();
+          dryGainNode.gain.value = 0.82;
+
+          convolverNode = audioCtx.createConvolver();
+          convolverNode.buffer = createEtherealImpulse(audioCtx);
+
+          wetGainNode = audioCtx.createGain();
+          wetGainNode.gain.value = 0.18;
+
+          analyserNode.connect(dryGainNode);
+          dryGainNode.connect(audioCtx.destination);
+          convolverNode.connect(wetGainNode);
+          wetGainNode.connect(audioCtx.destination);
+        }
+        return audioCtx;
+      }
+
+      function unlockAudioContext() {
+        try {
+          const ctx = ensureAudioGraph();
+          if (ctx.state === "suspended") {
+            ctx.resume().catch(() => {});
+          }
+        } catch (_) {}
+      }
+
+      function startVoiceAnalysis() {
+        isVoicePlaying = true;
+        if (voiceRafId !== null) return;
+
+        function tickVoiceLevel() {
+          let targetLevel = 0;
+          if (isVoicePlaying && analyserNode && voiceFreqData) {
+            analyserNode.getByteFrequencyData(voiceFreqData);
+            // Focus on human speech formant range (bins 2..42)
+            let sum = 0;
+            const startBin = 2;
+            const endBin = Math.min(42, voiceFreqData.length);
+            for (let i = startBin; i < endBin; i++) {
+              sum += voiceFreqData[i];
+            }
+            const avg = sum / ((endBin - startBin) * 255);
+            // Remove quiet noise floor and apply gentle perceptual curve
+            const normalized = Math.min(1, Math.max(0, (avg - 0.025) * 2.35));
+            targetLevel = Math.pow(normalized, 0.85);
+          }
+
+          const lerpFactor = isVoicePlaying ? 0.28 : 0.14;
+          voiceLevel += (targetLevel - voiceLevel) * lerpFactor;
+
+          if (!isVoicePlaying && voiceLevel < 0.003) {
+            voiceLevel = 0;
+            voiceRafId = null;
+            return;
+          }
+
+          voiceRafId = requestAnimationFrame(tickVoiceLevel);
+        }
+
+        voiceRafId = requestAnimationFrame(tickVoiceLevel);
+      }
+
+      function stopVoiceAnalysis() {
+        isVoicePlaying = false;
+      }
+
+      function stopCurrentSpeech() {
+        speechToken++;
+        stopVoiceAnalysis();
+        if (ttsAbortController) {
+          ttsAbortController.abort();
+          ttsAbortController = null;
+        }
+        if (currentAudioSource) {
+          try {
+            currentAudioSource.onended = null;
+            currentAudioSource.stop();
+            currentAudioSource.disconnect();
+          } catch (_) {}
+          currentAudioSource = null;
+        }
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+        }
+      }
+
+      function clearChat() {
+        stopCurrentSpeech();
+        messages = [{ role: "system", content: SYSTEM_PROMPT }];
+        chatBox.innerHTML = "";
+        orb.classList.remove("active");
+        document.body.classList.remove("chat-active");
+        statusEl.textContent = "Notice. Awaiting Input.";
+      }
+
+      function toggleVoice() {
+        voiceEnabled = !voiceEnabled;
+        document.getElementById("voiceToggle").textContent =
+          `Voice: ${voiceEnabled ? "ON" : "OFF"}`;
+        if (!voiceEnabled) {
+          stopCurrentSpeech();
+          orb.classList.remove("active");
+          statusEl.textContent = "Notice. Awaiting Input.";
+        }
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function formatSageSubtitleHtml(text) {
+        let html = escapeHtml(text);
+
+        // Convert **bold** into crisp warm-gold highlighted text
+        html = html.replace(
+          /\*\*([^*\n]+?)\*\*/g,
+          '<strong class="sage-highlight">$1</strong>',
+        );
+
+        // Convert *italic* into emphasis
+        html = html.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, "<em>$1</em>");
+
+        // Highlight opening Notice. / Answer. / Report. prefixes in glowing gold
+        html = html.replace(
+          /(^|\n)(\s*)<strong class="sage-highlight">(Notice[.:]|Answer[.:]|Report[.:])<\/strong>/g,
+          '$1$2<span class="sage-keyword">$3</span>',
+        );
+        html = html.replace(
+          /(^|\n)(\s*)(<strong class="sage-highlight">)?(Notice[.:]|Answer[.:]|Report[.:])/g,
+          '$1$2$3<span class="sage-keyword">$4</span>',
+        );
+
+        return html;
+      }
+
+      function stripMarkdownForTTS(text) {
+        return text
+          .replace(/[*_#`]+/g, "")
+          .replace(/[ \t]{2,}/g, " ")
+          .trim();
+      }
+
+      function appendMessage(role, text) {
+        const div = document.createElement("div");
+        div.className = `msg ${role}`;
+        if (role === "ai") {
+          div.innerHTML = formatSageSubtitleHtml(text);
+        } else {
+          div.textContent = text;
+        }
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      function speakWithBrowserFallback(text, token) {
+        if (!("speechSynthesis" in window) || token !== speechToken) {
+          if (token === speechToken) {
+            orb.classList.remove("active");
+            statusEl.textContent = "Notice. Awaiting Input.";
+          }
+          return;
+        }
+        if (!fallbackVoice) loadFallbackVoice();
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        if (fallbackVoice) {
+          utter.voice = fallbackVoice;
+          utter.lang = fallbackVoice.lang;
+        }
+        utter.rate = 0.96;
+        utter.pitch = 1.05;
+        utter.onstart = () => {
+          if (token !== speechToken) return;
+          orb.classList.add("active");
+          statusEl.textContent = "Report. Transmitting Response...";
+        };
+        const finishSpeech = () => {
+          if (token !== speechToken) return;
+          orb.classList.remove("active");
+          statusEl.textContent = "Notice. Awaiting Input.";
+        };
+        utter.onend = finishSpeech;
+        utter.onerror = finishSpeech;
+        window.speechSynthesis.speak(utter);
+      }
+
+      async function speak(text) {
+        const cleanText = stripMarkdownForTTS(text || "");
+        if (!voiceEnabled || !cleanText) return;
+
+        stopCurrentSpeech();
+        const token = speechToken;
+        const controller = new AbortController();
+        ttsAbortController = controller;
+
+        try {
+          const res = await fetch(TTS_ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: cleanText,
+              voice: DEFAULT_EDGE_VOICE,
+              rate: "-4%",
+              pitch: "+2Hz",
+            }),
+            signal: controller.signal,
+          });
+
+          if (!res.ok) {
+            throw new Error(`TTS HTTP ${res.status}`);
+          }
+
+          const arrayBuffer = await res.arrayBuffer();
+          if (token !== speechToken) return;
+
+          const ctx = ensureAudioGraph();
+          if (ctx.state === "suspended") {
+            await ctx.resume();
+          }
+
+          const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+          if (token !== speechToken) return;
+
+          const source = ctx.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(analyserNode);
+          source.connect(convolverNode);
+          currentAudioSource = source;
+
+          source.onended = () => {
+            if (currentAudioSource === source) {
+              try {
+                source.disconnect();
+              } catch (_) {}
+              currentAudioSource = null;
+            }
+            if (token !== speechToken) return;
+            stopVoiceAnalysis();
+            orb.classList.remove("active");
+            statusEl.textContent = "Notice. Awaiting Input.";
+          };
+
+          orb.classList.add("active");
+          statusEl.textContent = "Report. Transmitting Response...";
+          source.start(0);
+          startVoiceAnalysis();
+        } catch (err) {
+          if (err.name === "AbortError" || token !== speechToken) return;
+          stopVoiceAnalysis();
+          console.warn(
+            "Local Edge-TTS server unreachable; falling back to speechSynthesis:",
+            err,
+          );
+          speakWithBrowserFallback(cleanText, token);
+        }
+      }
+
+      async function sendMessage(textOverride) {
+        const text = (textOverride ?? userInput.value).trim();
+        if (!text) return;
+
+        unlockAudioContext();
+        document.body.classList.add("chat-active");
+        userInput.value = "";
+        appendMessage("user", text);
+        messages.push({ role: "user", content: text });
+
+        orb.classList.add("active");
+        statusEl.textContent = "Notice. Executing Thought Acceleration...";
+
+        try {
+          const res = await fetch(CHAT_ENDPOINT, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              messages: messages,
+            }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(
+              data.detail || data.error?.message || "Backend Chat Error",
+            );
+          }
+
+          const reply = data.choices[0].message.content;
+          messages.push({ role: "assistant", content: reply });
+          appendMessage("ai", reply);
+
+          if (voiceEnabled) {
+            speak(reply);
+          } else {
+            orb.classList.remove("active");
+            statusEl.textContent = "Notice. Awaiting Input.";
+          }
+        } catch (err) {
+          orb.classList.remove("active");
+          statusEl.textContent = "Alert. Execution Failed.";
+          appendMessage("ai", `Error: ${err.message}`);
+        }
+      }
+
+      // Chrome Voice Input (Web Speech API)
+      function startListening() {
+        unlockAudioContext();
+        const SpeechRecognition =
+          window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          alert("Speech recognition requires Chrome or Edge.");
+          return;
+        }
+        const recognition = new SpeechRecognition();
+        const micBtn = document.getElementById("micBtn");
+        recognition.lang = "en-US";
+
+        recognition.onstart = () => {
+          micBtn.classList.add("listening");
+          statusEl.textContent = "Notice. Listening...";
+        };
+        recognition.onresult = (e) => {
+          const transcript = e.results[0][0].transcript;
+          sendMessage(transcript);
+        };
+        recognition.onend = () => {
+          micBtn.classList.remove("listening");
+        };
+        recognition.start();
+      }
+
+      /* =====================================================================
+         Great Sage Layered SVG + HTML5 Canvas Magic Circle Engine (60fps)
+         ===================================================================== */
+      (function initMagicCircle() {
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const orbEl = document.getElementById("orb");
+        const backCanvas = document.getElementById("orbCanvasBack");
+        const frontCanvas = document.getElementById("orbCanvasFront");
+        const ringOuterEl = document.getElementById("mcRingOuter");
+        const ringRunesEl = document.getElementById("mcRingRunes");
+        const ringInnerEl = document.getElementById("mcRingInner");
+        const coreGroupEl = document.getElementById("mcCoreGroup");
+
+        if (!orbEl || !backCanvas || !frontCanvas) return;
+
+        const backCtx = backCanvas.getContext("2d");
+        const frontCtx = frontCanvas.getContext("2d");
+
+        function svgEl(tag, attrs = {}) {
+          const el = document.createElementNS(SVG_NS, tag);
+          for (const [k, v] of Object.entries(attrs)) {
+            el.setAttribute(k, String(v));
+          }
+          return el;
+        }
+
+        // 16 original procedural geometric/calligraphic arcane rune glyphs
+        // Normalized to local box x:[-5.5, 5.5], y:[-15, 15]
+        const RUNE_PATHS = [
+          "M-3.5-14 V11 C-3.5 14, 0 14, 0 11 V-7 M0-14 C4-14, 4.5-9, 1-7 L4 13 M-5-2 H4",
+          "M-4-13 L0-15 L4-13 V2 C4 8, -4 8, -4 14 M0-15 V14 M-4.5-5 H4.5",
+          "M-4 14 V-10 C-4-14, 3.5-14, 3.5-9 C3.5-4, -3.5-4, -3.5 1 L4 14 M-5-1 H3.5",
+          "M-3.5-14 V14 M3.5-14 V6 C3.5 12, -1 14, -3.5 10 M-5-9 H5 M-3.5 1 L3.5-3 M-2 7 H4.5",
+          "M0-15 V15 M-4.5-10 L0-14 L4.5-10 M-4 0 C-4-5, 4-5, 4 0 C4 5, -4 5, -4 10 L3.5 14",
+          "M-4-14 H3.5 L-3.5-2 H4 L-3 14 M0-14 V4 M-4.5 7 H3",
+          "M-3.5 14 V-14 L4-8 V10 C4 14, 0 14, -1 11 M-3.5-2 H4 M-4.5 5 H1.5",
+          "M-4-12 C-4-15, 4-15, 4-11 V11 C4 15, -4 15, -4 11 M0-14 V14 M-4-3 L4 3",
+          "M-4-14 V-2 C-4 3, 4 3, 4-2 V-14 M0 2 V14 M-4 8 H4 M-2.5-9 H2.5",
+          "M-3.5-14 V14 M-3.5-10 C3.5-12, 4.5-4, -3.5-2 M-3.5 1 C4 0, 4.5 9, -3.5 12 M2.5-14 V14",
+          "M0-15 L4.5-6 L0 3 L-4.5-6 Z M0 3 V15 M-4 10 L0 14 L4 10 M-4.5-13 H4.5",
+          "M-4-13 H4 M0-13 V14 M-4-5 C-4 2, 4 2, 4-5 M-4 12 C-1 8, 1 8, 4 12",
+          "M-4 14 L-4-12 L3.5-14 V-4 L-4 2 M0-1 L4 14 M-5-7 H3.5",
+          "M-3.5-14 C2-14, 4-9, 0-5 C-4-1, -4 6, 3.5 14 M3.5-14 V2 M-4.5 6 H4",
+          "M-4-14 V14 M4-14 V14 M-4-8 L4-2 M4-8 L-4-2 M-4 6 H4",
+          "M-4-10 C-4-15, 4-15, 4-10 L-4 4 C-4 11, 4 14, 4 10 V-1 M0-14 V14",
+        ];
+
+        function polygonPoints(sides, radius, rotOffsetDeg = 0) {
+          const pts = [];
+          for (let i = 0; i < sides; i++) {
+            const a = ((i * 360) / sides + rotOffsetDeg) * (Math.PI / 180);
+            pts.push(`${(Math.cos(a) * radius).toFixed(2)},${(Math.sin(a) * radius).toFixed(2)}`);
+          }
+          return pts.join(" ");
+        }
+
+        // Build SVG Magic Circle Layers once
+        (function buildSvgLayers() {
+          // 1. Outer Ethereal Ring (teal-gold ghost glyphs + delicate circles)
+          ringOuterEl.appendChild(
+            svgEl("circle", {
+              r: 184,
+              fill: "none",
+              stroke: "rgba(96, 224, 196, 0.22)",
+              "stroke-width": 1,
+              "stroke-dasharray": "4 8 18 8",
+            }),
+          );
+          ringOuterEl.appendChild(
+            svgEl("circle", {
+              r: 174,
+              fill: "none",
+              stroke: "rgba(255, 204, 86, 0.28)",
+              "stroke-width": 0.9,
+            }),
+          );
+          ringOuterEl.appendChild(
+            svgEl("circle", {
+              r: 147,
+              fill: "none",
+              stroke: "rgba(96, 224, 196, 0.26)",
+              "stroke-width": 0.85,
+            }),
+          );
+
+          const outerCount = 24;
+          for (let i = 0; i < outerCount; i++) {
+            const deg = (i * 360) / outerCount;
+            const d = RUNE_PATHS[(i * 5 + 3) % RUNE_PATHS.length];
+            const g = svgEl("g", {
+              transform: `rotate(${deg.toFixed(2)}) translate(0, -161) scale(0.92, 0.78)`,
+            });
+            g.appendChild(
+              svgEl("path", {
+                d,
+                fill: "none",
+                stroke: i % 3 === 0 ? "rgba(80, 232, 198, 0.36)" : "rgba(255, 200, 78, 0.34)",
+                "stroke-width": 1.35,
+                "stroke-linecap": "round",
+                "stroke-linejoin": "round",
+              }),
+            );
+            ringOuterEl.appendChild(g);
+          }
+
+          // 2. Primary Golden Rune Band (dense luminous incantation ring)
+          const containmentRadii = [
+            { r: 141, w: 1.5, c: "rgba(255, 220, 120, 0.85)" },
+            { r: 137.5, w: 0.75, c: "rgba(255, 190, 64, 0.55)" },
+            { r: 96.5, w: 0.8, c: "rgba(255, 196, 72, 0.65)" },
+            { r: 93, w: 1.6, c: "rgba(255, 232, 148, 0.88)" },
+          ];
+          // Soft ambient band behind runes
+          ringRunesEl.appendChild(
+            svgEl("circle", {
+              r: 117,
+              fill: "none",
+              stroke: "rgba(255, 174, 34, 0.14)",
+              "stroke-width": 44,
+            }),
+          );
+          for (const cr of containmentRadii) {
+            ringRunesEl.appendChild(
+              svgEl("circle", {
+                r: cr.r,
+                fill: "none",
+                stroke: cr.c,
+                "stroke-width": cr.w,
+              }),
+            );
+          }
+
+          // 36 densely packed glowing golden runes (2-pass stroke: warm glow + crisp bright gold)
+          const runeCount = 36;
+          const glowLayer = svgEl("g", {
+            fill: "none",
+            stroke: "rgba(255, 166, 26, 0.52)",
+            "stroke-width": 4.2,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          });
+          const sharpLayer = svgEl("g", {
+            fill: "none",
+            stroke: "url(#mcGoldRingGrad)",
+            "stroke-width": 1.65,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+          });
+
+          for (let i = 0; i < runeCount; i++) {
+            const deg = (i * 360) / runeCount;
+            const d = RUNE_PATHS[(i * 7 + (i % 3)) % RUNE_PATHS.length];
+            const tf = `rotate(${deg.toFixed(2)}) translate(0, -117) scale(1.12, 1.12)`;
+            glowLayer.appendChild(svgEl("path", { d, transform: tf }));
+            sharpLayer.appendChild(svgEl("path", { d, transform: tf }));
+
+            // Subtle radial divider tick between every 3rd glyph
+            if (i % 3 === 0) {
+              const tickDeg = deg + 180 / runeCount;
+              ringRunesEl.appendChild(
+                svgEl("line", {
+                  x1: 0,
+                  y1: -141,
+                  x2: 0,
+                  y2: -135,
+                  stroke: "rgba(255, 236, 160, 0.7)",
+                  "stroke-width": 1,
+                  transform: `rotate(${tickDeg.toFixed(2)})`,
+                }),
+              );
+            }
+          }
+          ringRunesEl.appendChild(glowLayer);
+          ringRunesEl.appendChild(sharpLayer);
+
+          // 3. Inner Geometric Filigree & Tick Ring (counter-rotating)
+          ringInnerEl.appendChild(
+            svgEl("circle", {
+              r: 86,
+              fill: "none",
+              stroke: "rgba(255, 214, 110, 0.52)",
+              "stroke-width": 0.9,
+              "stroke-dasharray": "2 5",
+            }),
+          );
+          ringInnerEl.appendChild(
+            svgEl("circle", {
+              r: 78,
+              fill: "none",
+              stroke: "rgba(110, 238, 206, 0.34)",
+              "stroke-width": 0.8,
+            }),
+          );
+
+          // 48 fine arcane degree ticks + 12 diamond markers
+          for (let i = 0; i < 48; i++) {
+            const deg = (i * 360) / 48;
+            const isMajor = i % 4 === 0;
+            ringInnerEl.appendChild(
+              svgEl("line", {
+                x1: 0,
+                y1: isMajor ? -90 : -87,
+                x2: 0,
+                y2: isMajor ? -79 : -83,
+                stroke: isMajor
+                  ? "rgba(255, 240, 178, 0.82)"
+                  : "rgba(255, 198, 76, 0.4)",
+                "stroke-width": isMajor ? 1.25 : 0.75,
+                transform: `rotate(${deg.toFixed(2)})`,
+              }),
+            );
+            if (isMajor) {
+              ringInnerEl.appendChild(
+                svgEl("polygon", {
+                  points: "0,-75 2.4,-72 0,-69 -2.4,-72",
+                  fill: "rgba(255, 244, 196, 0.85)",
+                  transform: `rotate(${deg.toFixed(2)})`,
+                }),
+              );
+            }
+          }
+
+          // 4. Glowing Golden-White Dodecagon Core
+          const dodecPts = polygonPoints(12, 62, 15);
+          const innerDodecPts = polygonPoints(12, 55.5, 15);
+
+          // Soft ambient radial bloom behind dodecagon
+          coreGroupEl.appendChild(
+            svgEl("circle", {
+              r: 84,
+              fill: "url(#mcCoreBloom)",
+              opacity: 0.78,
+            }),
+          );
+
+          // Rich warm amber dodecagon interior chamber
+          coreGroupEl.appendChild(
+            svgEl("polygon", {
+              points: dodecPts,
+              fill: "url(#mcChamberGrad)",
+            }),
+          );
+
+          // Internal 12-fold sacred mandala geometry
+          const mandalaG = svgEl("g", {
+            fill: "none",
+            stroke: "rgba(255, 232, 148, 0.34)",
+            "stroke-width": 0.85,
+          });
+          mandalaG.appendChild(svgEl("polygon", { points: innerDodecPts }));
+          // Overlapping hexagrams / star facets inside dodecagon
+          mandalaG.appendChild(svgEl("polygon", { points: polygonPoints(6, 54, 15) }));
+          mandalaG.appendChild(svgEl("polygon", { points: polygonPoints(6, 54, 45) }));
+          for (let i = 0; i < 12; i++) {
+            const a = ((i * 360) / 12 + 15) * (Math.PI / 180);
+            mandalaG.appendChild(
+              svgEl("line", {
+                x1: 0,
+                y1: 0,
+                x2: (Math.cos(a) * 58).toFixed(2),
+                y2: (Math.sin(a) * 58).toFixed(2),
+                stroke: "rgba(255, 242, 185, 0.24)",
+                "stroke-width": 0.75,
+              }),
+            );
+          }
+          coreGroupEl.appendChild(mandalaG);
+
+          // Multi-layered incandescent golden-white dodecagon rim
+          coreGroupEl.appendChild(
+            svgEl("polygon", {
+              id: "mcDodecActiveHalo",
+              points: dodecPts,
+              fill: "none",
+              stroke: "rgba(255, 224, 110, 0.85)",
+              "stroke-width": 16,
+              "stroke-linejoin": "round",
+              filter: "url(#mcCoreGlow)",
+              opacity: 0.25,
+            }),
+          );
+          coreGroupEl.appendChild(
+            svgEl("polygon", {
+              points: dodecPts,
+              fill: "none",
+              stroke: "rgba(255, 168, 28, 0.55)",
+              "stroke-width": 11,
+              "stroke-linejoin": "round",
+              filter: "url(#mcCoreGlow)",
+            }),
+          );
+          coreGroupEl.appendChild(
+            svgEl("polygon", {
+              points: dodecPts,
+              fill: "none",
+              stroke: "rgba(255, 232, 138, 0.92)",
+              "stroke-width": 5.2,
+              "stroke-linejoin": "round",
+            }),
+          );
+          coreGroupEl.appendChild(
+            svgEl("polygon", {
+              points: dodecPts,
+              fill: "none",
+              stroke: "#fffef5",
+              "stroke-width": 2.4,
+              "stroke-linejoin": "round",
+            }),
+          );
+
+          // 12 bright luminous vertex nodes on the dodecagon
+          for (let i = 0; i < 12; i++) {
+            const a = ((i * 360) / 12 + 15) * (Math.PI / 180);
+            coreGroupEl.appendChild(
+              svgEl("circle", {
+                cx: (Math.cos(a) * 62).toFixed(2),
+                cy: (Math.sin(a) * 62).toFixed(2),
+                r: 2.3,
+                fill: "#fffdf0",
+                opacity: 0.9,
+              }),
+            );
+          }
+        })();
+
+        // Pre-render soft glow sprites onto tiny offscreen canvases for ultra-fast 60fps bokeh & sparks
+        function makeGlowSprite(size, stops) {
+          const c = document.createElement("canvas");
+          c.width = size;
+          c.height = size;
+          const ctx = c.getContext("2d");
+          const half = size / 2;
+          const g = ctx.createRadialGradient(half, half, 0, half, half, half);
+          for (const [offset, color] of stops) g.addColorStop(offset, color);
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, size, size);
+          return c;
+        }
+
+        const SPRITES = {
+          gold: makeGlowSprite(96, [
+            [0, "rgba(255, 232, 148, 0.72)"],
+            [0.36, "rgba(255, 186, 56, 0.32)"],
+            [0.72, "rgba(180, 96, 16, 0.08)"],
+            [1, "rgba(60, 24, 0, 0)"],
+          ]),
+          starlight: makeGlowSprite(96, [
+            [0, "rgba(226, 238, 255, 0.52)"],
+            [0.38, "rgba(176, 208, 255, 0.2)"],
+            [0.74, "rgba(96, 128, 196, 0.05)"],
+            [1, "rgba(10, 14, 28, 0)"],
+          ]),
+          amber: makeGlowSprite(96, [
+            [0, "rgba(255, 220, 112, 0.74)"],
+            [0.35, "rgba(245, 158, 28, 0.36)"],
+            [0.72, "rgba(186, 86, 10, 0.09)"],
+            [1, "rgba(80, 32, 0, 0)"],
+          ]),
+          spark: makeGlowSprite(32, [
+            [0, "rgba(255, 255, 245, 1)"],
+            [0.35, "rgba(255, 224, 128, 0.68)"],
+            [1, "rgba(255, 170, 30, 0)"],
+          ]),
+        };
+
+        // Ambient golden & cosmic starlight aura particles behind the rings
+        const paletteKeys = ["gold", "amber", "starlight", "gold", "amber", "starlight"];
+        const bokehParticles = Array.from({ length: 30 }, (_, i) => ({
+          sprite: SPRITES[paletteKeys[i % paletteKeys.length]],
+          angle: (i / 30) * Math.PI * 2 + Math.random() * 0.4,
+          dist: 56 + Math.random() * 76,
+          size: 28 + Math.random() * 48,
+          speed: (Math.random() > 0.45 ? 1 : -1) * (0.06 + Math.random() * 0.14),
+          wobbleAmp: 4 + Math.random() * 10,
+          wobbleFreq: 0.4 + Math.random() * 0.9,
+          phase: Math.random() * Math.PI * 2,
+          baseAlpha: 0.2 + Math.random() * 0.34,
+        }));
+
+        // Floating luminous arcane motes drifting outward
+        const motes = Array.from({ length: 38 }, () => ({
+          angle: Math.random() * Math.PI * 2,
+          dist: 18 + Math.random() * 130,
+          speedR: 6 + Math.random() * 16,
+          speedA: (Math.random() - 0.5) * 0.55,
+          size: 3 + Math.random() * 6.5,
+          phase: Math.random() * Math.PI * 2,
+          tint: Math.random() > 0.25 ? "spark" : "starlight",
+        }));
+
+        // Radiating golden-white light beams (sharp needles + volumetric cones)
+        const beamCount = 32;
+        const beams = Array.from({ length: beamCount }, (_, i) => ({
+          angle: (i / beamCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.08,
+          isMajor: i % 4 === 0,
+          isSharp: i % 2 === 0,
+          lengthFactor: 0.58 + Math.random() * 0.42,
+          width: i % 4 === 0 ? 3.2 : i % 2 === 0 ? 1.25 : 6.5,
+          phase: Math.random() * Math.PI * 2,
+          pulseFreq: 1.1 + Math.random() * 2.2,
+        }));
+
+        // Canvas DPR sizing (uses untransformed offsetWidth & oversamples slightly for crisp 1.55x hero scale)
+        let logicalSize = 320;
+        function resizeCanvases() {
+          logicalSize = Math.max(200, Math.round(backCanvas.offsetWidth || 320));
+          const dpr = Math.min((window.devicePixelRatio || 1) * 1.55, 2.5);
+          for (const canvas of [backCanvas, frontCanvas]) {
+            canvas.width = Math.round(logicalSize * dpr);
+            canvas.height = Math.round(logicalSize * dpr);
+          }
+          backCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          frontCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resizeCanvases();
+        window.addEventListener("resize", resizeCanvases);
+
+        const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const dodecActiveHaloEl = document.getElementById("mcDodecActiveHalo");
+        const orbSvgEl = document.getElementById("orbSvg");
+        let lastOrbSvgFilter = "";
+
+        // Smooth animation state
+        let activity = 0; // 0 = idle, 1 = active (smoothly interpolated)
+        let angleOuter = 0;
+        let angleRunes = 0;
+        let angleInner = 0;
+        let angleBeams = 0;
+        let pulsePhase = 0;
+        let lastTime = performance.now();
+
+        function renderFrame(now) {
+          const rawDt = (now - lastTime) / 1000;
+          lastTime = now;
+          const dt = Math.min(rawDt, 0.05); // clamp dt on tab resume
+
+          const isActive = orbEl.classList.contains("active");
+          const targetActivity = isActive ? 1 : 0;
+          const lerpRate = isActive ? 4.2 : 2.6;
+          activity += (targetActivity - activity) * Math.min(1, dt * lerpRate);
+
+          const reduced = reducedMotionQuery.matches;
+          const motionScale = reduced ? 0.08 : 1;
+          const vLevel = reduced ? voiceLevel * 0.35 : voiceLevel;
+
+          // Smooth speed multiplier (idle 1x -> active ~4.2x + voice resonance boost)
+          const speedMult = (1 + activity * 3.2 + vLevel * 1.45) * motionScale;
+
+          angleRunes = (angleRunes + 11 * speedMult * dt) % 360;
+          angleOuter = (angleOuter - 7.5 * speedMult * dt) % 360;
+          angleInner = (angleInner - 17 * speedMult * dt) % 360;
+          angleBeams = (angleBeams + 0.14 * speedMult * dt) % (Math.PI * 2);
+
+          // Core pulse accelerates smoothly with activity and resonates (+0% to +12%) with voice
+          const pulseFreq = (1.6 + activity * 5.2) * (reduced ? 0.25 : 1);
+          pulsePhase += dt * pulseFreq;
+          const pulseWave = Math.sin(pulsePhase);
+          const baseCoreScale = 1 + pulseWave * (0.025 + activity * 0.05);
+          const coreScale = baseCoreScale * (1 + vLevel * 0.12);
+
+          // Apply GPU transforms to SVG layers
+          ringOuterEl.style.transform = `rotate(${angleOuter.toFixed(3)}deg)`;
+          ringRunesEl.style.transform = `rotate(${angleRunes.toFixed(3)}deg)`;
+          ringInnerEl.style.transform = `rotate(${angleInner.toFixed(3)}deg)`;
+          coreGroupEl.style.transform = `scale(${coreScale.toFixed(4)})`;
+          if (dodecActiveHaloEl) {
+            dodecActiveHaloEl.style.opacity = Math.min(
+              1,
+              0.22 +
+                activity * 0.52 +
+                vLevel * 0.45 +
+                pulseWave * (0.06 + activity * 0.1),
+            ).toFixed(3);
+          }
+          if (orbSvgEl) {
+            const glowBlur = (4 + vLevel * 20).toFixed(1);
+            const glowAlpha = (0.14 + vLevel * 0.68).toFixed(3);
+            const nextFilter = `drop-shadow(0 0 ${glowBlur}px rgba(255, 214, 102, ${glowAlpha}))`;
+            if (nextFilter !== lastOrbSvgFilter) {
+              orbSvgEl.style.filter = nextFilter;
+              lastOrbSvgFilter = nextFilter;
+            }
+          }
+
+          const cx = logicalSize / 2;
+          const cy = logicalSize / 2;
+          const scale = logicalSize / 340;
+          const timeSec = now * 0.001;
+
+          // --- LAYER 1: BACK CANVAS (Warm Gold & Faint Cosmic Starlight Aura) ---
+          backCtx.clearRect(0, 0, logicalSize, logicalSize);
+
+          // Soft ambient circular aura backdrop (pure warm gold + subtle cosmic starlight)
+          const auraRadius = (150 + activity * 14 + vLevel * 22) * scale;
+          const auraGrad = backCtx.createRadialGradient(cx, cy, 12 * scale, cx, cy, auraRadius);
+          auraGrad.addColorStop(0, `rgba(255, 206, 86, ${Math.min(0.68, 0.24 + activity * 0.14 + vLevel * 0.24).toFixed(3)})`);
+          auraGrad.addColorStop(0.45, `rgba(218, 146, 36, ${Math.min(0.42, 0.12 + activity * 0.08 + vLevel * 0.14).toFixed(3)})`);
+          auraGrad.addColorStop(0.76, `rgba(148, 178, 232, ${(0.06 + activity * 0.05 + vLevel * 0.05).toFixed(3)})`);
+          auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          backCtx.fillStyle = auraGrad;
+          backCtx.fillRect(0, 0, logicalSize, logicalSize);
+
+          backCtx.save();
+          backCtx.globalCompositeOperation = "lighter";
+          for (let i = 0; i < bokehParticles.length; i++) {
+            const p = bokehParticles[i];
+            p.angle += p.speed * (1 + activity * 2.4 + vLevel * 1.1) * motionScale * dt;
+            const r =
+              (p.dist + Math.sin(timeSec * p.wobbleFreq + p.phase) * p.wobbleAmp) * scale;
+            const px = cx + Math.cos(p.angle) * r;
+            const py = cy + Math.sin(p.angle) * r;
+            const s = p.size * (1 + activity * 0.14 + vLevel * 0.18) * scale;
+            const alpha =
+              p.baseAlpha *
+              (0.75 + 0.25 * Math.sin(timeSec * 1.3 + p.phase)) *
+              (1 + activity * 0.4 + vLevel * 0.55);
+            backCtx.globalAlpha = Math.min(0.92, alpha);
+            backCtx.drawImage(p.sprite, px - s / 2, py - s / 2, s, s);
+          }
+          backCtx.restore();
+
+          // --- LAYER 3: FRONT CANVAS (Radiating Light Beams, Core Starburst & Motes) ---
+          frontCtx.clearRect(0, 0, logicalSize, logicalSize);
+          frontCtx.save();
+          frontCtx.globalCompositeOperation = "lighter";
+
+          // 1. Radiating Golden-White Light Beams
+          const maxRayLen = (152 + activity * 20 + vLevel * 26) * scale;
+          const intensityBoost = 0.58 + activity * 0.55 + vLevel * 0.55;
+
+          for (let i = 0; i < beams.length; i++) {
+            const b = beams[i];
+            const theta = b.angle + angleBeams * (b.isSharp ? 1 : -0.6);
+            const shimmer = 0.55 + 0.45 * Math.sin(timeSec * b.pulseFreq * (1 + activity * 1.4) + b.phase);
+            const rayLen = maxRayLen * b.lengthFactor * (0.85 + shimmer * 0.22 + activity * 0.14);
+            const cos = Math.cos(theta);
+            const sin = Math.sin(theta);
+
+            const x2 = cx + cos * rayLen;
+            const y2 = cy + sin * rayLen;
+
+            const grad = frontCtx.createLinearGradient(cx, cy, x2, y2);
+            const peakAlpha = Math.min(1, (b.isMajor ? 0.85 : b.isSharp ? 0.62 : 0.24) * shimmer * intensityBoost);
+            grad.addColorStop(0, `rgba(255, 255, 245, ${peakAlpha.toFixed(3)})`);
+            grad.addColorStop(0.28, `rgba(255, 232, 138, ${(peakAlpha * 0.72).toFixed(3)})`);
+            grad.addColorStop(0.68, `rgba(255, 182, 48, ${(peakAlpha * 0.22).toFixed(3)})`);
+            grad.addColorStop(1, "rgba(255, 160, 20, 0)");
+
+            if (b.isSharp) {
+              frontCtx.strokeStyle = grad;
+              frontCtx.lineWidth = b.width * (1 + activity * 0.35) * scale;
+              frontCtx.beginPath();
+              frontCtx.moveTo(cx, cy);
+              frontCtx.lineTo(x2, y2);
+              frontCtx.stroke();
+            } else {
+              // Soft volumetric light cone
+              const spread = (0.045 + activity * 0.015);
+              frontCtx.fillStyle = grad;
+              frontCtx.beginPath();
+              frontCtx.moveTo(cx, cy);
+              frontCtx.lineTo(
+                cx + Math.cos(theta - spread) * rayLen,
+                cy + Math.sin(theta - spread) * rayLen,
+              );
+              frontCtx.lineTo(
+                cx + Math.cos(theta + spread) * rayLen,
+                cy + Math.sin(theta + spread) * rayLen,
+              );
+              frontCtx.closePath();
+              frontCtx.fill();
+            }
+          }
+
+          // 2. Incandescent Core Starburst Flare
+          const coreGlowR = (46 + pulseWave * 5 + activity * 14 + vLevel * 28) * scale;
+          const coreGrad = frontCtx.createRadialGradient(cx, cy, 0, cx, cy, coreGlowR);
+          coreGrad.addColorStop(0, "rgba(255, 255, 252, 0.99)");
+          coreGrad.addColorStop(0.28, `rgba(255, 244, 182, ${Math.min(1, 0.8 + activity * 0.14 + vLevel * 0.2).toFixed(3)})`);
+          coreGrad.addColorStop(0.6, `rgba(255, 188, 52, ${Math.min(0.85, 0.34 + activity * 0.2 + vLevel * 0.32).toFixed(3)})`);
+          coreGrad.addColorStop(1, "rgba(255, 148, 12, 0)");
+          frontCtx.fillStyle = coreGrad;
+          frontCtx.beginPath();
+          frontCtx.arc(cx, cy, coreGlowR, 0, Math.PI * 2);
+          frontCtx.fill();
+
+          // 3. Floating Luminous Arcane Motes
+          for (let i = 0; i < motes.length; i++) {
+            const m = motes[i];
+            m.dist += m.speedR * (1 + activity * 2.5) * motionScale * dt;
+            m.angle += m.speedA * (1 + activity * 1.8) * motionScale * dt;
+            if (m.dist > 152) {
+              m.dist = 12 + Math.random() * 24;
+              m.angle = Math.random() * Math.PI * 2;
+            }
+            const mx = cx + Math.cos(m.angle) * m.dist * scale;
+            const my = cy + Math.sin(m.angle) * m.dist * scale;
+            const lifeFade =
+              Math.min(1, m.dist / 30) * Math.max(0, 1 - (m.dist - 96) / 56);
+            const twinkle = 0.55 + 0.45 * Math.sin(timeSec * 3.5 + m.phase);
+            const ms = m.size * (1 + activity * 0.3) * scale;
+            frontCtx.globalAlpha = Math.min(1, lifeFade * twinkle * (0.72 + activity * 0.35));
+            frontCtx.drawImage(SPRITES[m.tint], mx - ms / 2, my - ms / 2, ms, ms);
+          }
+
+          frontCtx.restore();
+          requestAnimationFrame(renderFrame);
+        }
+
+        requestAnimationFrame(renderFrame);
+      })();
+
+      /* =====================================================================
+         Full-Viewport Deep Black Anime Space Starfield Background (60fps)
+         ===================================================================== */
+      (function initCosmicStarfield() {
+        const canvas = document.getElementById("bgCanvas");
+        const orbEl = document.getElementById("orb");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+
+        // Pre-rendered 4-point anime sparkle star sprite for ultra-fast 60fps compositing
+        function makeSparkleSprite(size, coreHex, glowRgba, outerRgba) {
+          const c = document.createElement("canvas");
+          c.width = size;
+          c.height = size;
+          const g = c.getContext("2d");
+          const h = size / 2;
+
+          // Soft radial halo
+          const rad = g.createRadialGradient(h, h, 0, h, h, h * 0.62);
+          rad.addColorStop(0, coreHex);
+          rad.addColorStop(0.28, glowRgba);
+          rad.addColorStop(0.7, outerRgba);
+          rad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          g.fillStyle = rad;
+          g.fillRect(0, 0, size, size);
+
+          // Crisp 4-point anime star spikes
+          g.save();
+          g.translate(h, h);
+          const spikeLen = h * 0.92;
+          const waist = h * 0.1;
+          g.beginPath();
+          g.moveTo(0, -spikeLen);
+          g.quadraticCurveTo(waist, -waist, spikeLen, 0);
+          g.quadraticCurveTo(waist, waist, 0, spikeLen);
+          g.quadraticCurveTo(-waist, waist, -spikeLen, 0);
+          g.quadraticCurveTo(-waist, -waist, 0, -spikeLen);
+          g.closePath();
+
+          const spikeGrad = g.createRadialGradient(0, 0, 0, 0, 0, spikeLen);
+          spikeGrad.addColorStop(0, "#ffffff");
+          spikeGrad.addColorStop(0.35, coreHex);
+          spikeGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          g.fillStyle = spikeGrad;
+          g.fill();
+          g.restore();
+
+          return c;
+        }
+
+        // Pre-rendered soft dot sprite for medium twinkling stars
+        function makeStarDotSprite(size, innerRgba, midRgba) {
+          const c = document.createElement("canvas");
+          c.width = size;
+          c.height = size;
+          const g = c.getContext("2d");
+          const h = size / 2;
+          const grad = g.createRadialGradient(h, h, 0, h, h, h);
+          grad.addColorStop(0, "#ffffff");
+          grad.addColorStop(0.25, innerRgba);
+          grad.addColorStop(0.6, midRgba);
+          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          g.fillStyle = grad;
+          g.fillRect(0, 0, size, size);
+          return c;
+        }
+
+        const SPARKLE_GOLD = makeSparkleSprite(
+          48,
+          "#ffe4a3",
+          "rgba(255, 228, 163, 0.55)",
+          "rgba(255, 198, 92, 0.12)",
+        );
+        const SPARKLE_BLUE = makeSparkleSprite(
+          48,
+          "#b8dcff",
+          "rgba(184, 220, 255, 0.55)",
+          "rgba(120, 176, 255, 0.12)",
+        );
+        const DOT_COOL = makeStarDotSprite(
+          20,
+          "rgba(232, 240, 255, 0.92)",
+          "rgba(184, 212, 255, 0.25)",
+        );
+        const DOT_GOLD = makeStarDotSprite(
+          20,
+          "rgba(255, 228, 163, 0.9)",
+          "rgba(255, 200, 96, 0.22)",
+        );
+        const DOT_BLUE = makeStarDotSprite(
+          20,
+          "rgba(184, 220, 255, 0.9)",
+          "rgba(130, 185, 255, 0.22)",
+        );
+
+        // Pre-render 12 original geometric arcane rune glyphs in low-opacity gold
+        const GLYPH_DRAWERS = [
+          (g) => { g.moveTo(-4, -7); g.lineTo(-4, 7); g.moveTo(-4, -4); g.lineTo(4, -4); g.lineTo(4, 4); g.moveTo(-5, 2); g.lineTo(3, 2); },
+          (g) => { g.moveTo(0, -8); g.lineTo(5, -2); g.lineTo(0, 4); g.lineTo(-5, -2); g.closePath(); g.moveTo(0, 4); g.lineTo(0, 8); },
+          (g) => { g.moveTo(-4, -7); g.lineTo(4, -7); g.moveTo(0, -7); g.lineTo(0, 7); g.moveTo(-4, 0); g.lineTo(4, 0); g.moveTo(-3, 7); g.lineTo(3, 7); },
+          (g) => { g.moveTo(-4, 7); g.lineTo(-4, -5); g.lineTo(4, -7); g.lineTo(4, 2); g.lineTo(-4, 4); g.moveTo(0, 2); g.lineTo(4, 7); },
+          (g) => { g.moveTo(-4, -7); g.lineTo(-4, 7); g.moveTo(4, -7); g.lineTo(4, 7); g.moveTo(-4, -3); g.lineTo(4, 3); g.moveTo(4, -3); g.lineTo(-4, 3); },
+          (g) => { g.moveTo(-4, -7); g.lineTo(4, -7); g.lineTo(-4, 0); g.lineTo(4, 0); g.lineTo(-3, 7); g.moveTo(0, -7); g.lineTo(0, 3); },
+          (g) => { g.moveTo(0, -8); g.lineTo(0, 8); g.moveTo(-5, -4); g.lineTo(0, -7); g.lineTo(5, -4); g.moveTo(-4, 3); g.lineTo(4, 3); },
+          (g) => { g.moveTo(-4, -6); g.lineTo(4, -6); g.lineTo(4, 6); g.lineTo(-4, 6); g.moveTo(-4, -1); g.lineTo(4, -1); g.moveTo(0, -6); g.lineTo(0, 6); },
+          (g) => { g.moveTo(-4, -7); g.lineTo(0, -3); g.lineTo(4, -7); g.moveTo(0, -3); g.lineTo(0, 7); g.moveTo(-4, 4); g.lineTo(4, 4); },
+          (g) => { g.moveTo(-3, -7); g.lineTo(3, -7); g.lineTo(3, 1); g.lineTo(-3, 1); g.lineTo(-3, 7); g.lineTo(4, 7); },
+          (g) => { g.moveTo(0, -8); g.lineTo(4, 0); g.lineTo(0, 8); g.lineTo(-4, 0); g.closePath(); g.moveTo(-5, 0); g.lineTo(5, 0); },
+          (g) => { g.moveTo(-4, -7); g.lineTo(-4, 2); g.lineTo(4, 2); g.lineTo(4, -7); g.moveTo(0, 2); g.lineTo(0, 8); g.moveTo(-3, -3); g.lineTo(3, -3); },
+        ];
+
+        function makeGlyphSprite(drawer, strokeColor, glowColor) {
+          const size = 26;
+          const c = document.createElement("canvas");
+          c.width = size;
+          c.height = size;
+          const g = c.getContext("2d");
+          g.translate(size / 2, size / 2);
+          g.lineCap = "round";
+          g.lineJoin = "round";
+
+          g.beginPath();
+          drawer(g);
+          g.strokeStyle = glowColor;
+          g.lineWidth = 3.2;
+          g.stroke();
+
+          g.beginPath();
+          drawer(g);
+          g.strokeStyle = strokeColor;
+          g.lineWidth = 1.15;
+          g.stroke();
+
+          return c;
+        }
+
+        const GLYPH_GOLD = GLYPH_DRAWERS.map((d) =>
+          makeGlyphSprite(d, "rgba(255, 210, 110, 0.95)", "rgba(255, 184, 52, 0.34)"),
+        );
+        const GLYPH_PALE_GOLD = GLYPH_DRAWERS.map((d) =>
+          makeGlyphSprite(d, "rgba(255, 228, 163, 0.85)", "rgba(255, 200, 92, 0.24)"),
+        );
+
+        let vw = window.innerWidth;
+        let vh = window.innerHeight;
+
+        function resizeBg() {
+          vw = window.innerWidth;
+          vh = window.innerHeight;
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.round(vw * dpr);
+          canvas.height = Math.round(vh * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resizeBg();
+        window.addEventListener("resize", resizeBg);
+
+        // 3-Layer Anime Starfield (~204 stars total)
+        // Layer 0: 122 distant pinpoint stars (#e8f0ff)
+        // Layer 1: 64 medium twinkling stars (#e8f0ff / #ffe4a3 / #b8dcff)
+        // Layer 2: 18 soft glowing 4-point anime sparkle stars (#ffe4a3 / #b8dcff)
+        const stars = [];
+        for (let i = 0; i < 122; i++) {
+          stars.push({
+            layer: 0,
+            x: Math.random() * vw,
+            y: Math.random() * vh,
+            radius: 0.55 + Math.random() * 0.7,
+            vx: -1.6 - Math.random() * 1.4,
+            vy: -0.9 - Math.random() * 1.1,
+            baseAlpha: 0.26 + Math.random() * 0.52,
+            twinkleAmp: 0.25 + Math.random() * 0.35,
+            twinkleFreq: 0.8 + Math.random() * 1.6,
+            phase: Math.random() * Math.PI * 2,
+          });
+        }
+        const midDotSprites = [DOT_COOL, DOT_COOL, DOT_BLUE, DOT_GOLD];
+        for (let i = 0; i < 64; i++) {
+          stars.push({
+            layer: 1,
+            sprite: midDotSprites[i % midDotSprites.length],
+            x: Math.random() * vw,
+            y: Math.random() * vh,
+            size: 4.5 + Math.random() * 5.5,
+            vx: -3.2 - Math.random() * 2.4,
+            vy: -1.8 - Math.random() * 1.8,
+            baseAlpha: 0.42 + Math.random() * 0.46,
+            twinkleAmp: 0.32 + Math.random() * 0.38,
+            twinkleFreq: 1.2 + Math.random() * 2.2,
+            phase: Math.random() * Math.PI * 2,
+          });
+        }
+        for (let i = 0; i < 18; i++) {
+          stars.push({
+            layer: 2,
+            sprite: i % 2 === 0 ? SPARKLE_GOLD : SPARKLE_BLUE,
+            x: Math.random() * vw,
+            y: Math.random() * vh,
+            size: 13 + Math.random() * 15,
+            vx: -5.4 - Math.random() * 3.4,
+            vy: -3.0 - Math.random() * 2.4,
+            baseAlpha: 0.52 + Math.random() * 0.4,
+            twinkleAmp: 0.38 + Math.random() * 0.4,
+            twinkleFreq: 1.4 + Math.random() * 2.4,
+            phase: Math.random() * Math.PI * 2,
+          });
+        }
+
+        // Occasional subtle shooting stars
+        let shootingStar = null;
+        let nextShootingStarIn = 2.8 + Math.random() * 4.5;
+
+        function spawnShootingStar() {
+          const fromRight = Math.random() > 0.35;
+          const startX = fromRight
+            ? vw * (0.45 + Math.random() * 0.55)
+            : vw * (0.05 + Math.random() * 0.45);
+          const startY = vh * (0.04 + Math.random() * 0.38);
+          const angle = fromRight
+            ? Math.PI * (0.76 + Math.random() * 0.14)
+            : Math.PI * (0.1 + Math.random() * 0.14);
+          const speed = 560 + Math.random() * 340;
+          shootingStar = {
+            x: startX,
+            y: startY,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            length: 75 + Math.random() * 75,
+            life: 0,
+            maxLife: 0.55 + Math.random() * 0.35,
+            tint: Math.random() > 0.45 ? "gold" : "blue",
+          };
+        }
+
+        // Vertical arcane rune stream definitions (low-opacity gold on far left & right)
+        const GLYPH_STEP = 26;
+        const streamDefs = [
+          { side: "left", offset: 22, speed: 15, dir: 1, palette: GLYPH_GOLD, tier: 1 },
+          { side: "left", offset: 46, speed: 11, dir: -1, palette: GLYPH_PALE_GOLD, tier: 2 },
+          { side: "right", offset: 22, speed: 14, dir: -1, palette: GLYPH_GOLD, tier: 1 },
+          { side: "right", offset: 46, speed: 12, dir: 1, palette: GLYPH_PALE_GOLD, tier: 2 },
+        ].map((s, idx) => ({
+          ...s,
+          scroll: Math.random() * 200,
+          seed: idx * 31 + 7,
+        }));
+
+        function drawHudBrackets(activity) {
+          const pad = vw < 520 ? 10 : 16;
+          const arm = vw < 520 ? 18 : 28;
+          const baseAlpha = 0.14 + activity * 0.14;
+
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 210, 110, ${baseAlpha.toFixed(3)})`;
+          ctx.lineWidth = 1;
+
+          // 4 subtle corner brackets
+          const corners = [
+            [pad, pad, 1, 1],
+            [vw - pad, pad, -1, 1],
+            [pad, vh - pad, 1, -1],
+            [vw - pad, vh - pad, -1, -1],
+          ];
+          ctx.beginPath();
+          for (const [cx, cy, dx, dy] of corners) {
+            const x = Math.round(cx) + 0.5;
+            const y = Math.round(cy) + 0.5;
+            ctx.moveTo(x, y + dy * arm);
+            ctx.lineTo(x, y);
+            ctx.lineTo(x + dx * arm, y);
+          }
+          ctx.stroke();
+
+          // Very faint inner corner accent hairlines (soft pale gold)
+          ctx.strokeStyle = `rgba(255, 228, 163, ${(baseAlpha * 0.48).toFixed(3)})`;
+          ctx.beginPath();
+          const innerPad = pad + 6;
+          const innerArm = Math.round(arm * 0.42);
+          for (const [cx, cy, dx, dy] of [
+            [innerPad, innerPad, 1, 1],
+            [vw - innerPad, innerPad, -1, 1],
+            [innerPad, vh - innerPad, 1, -1],
+            [vw - innerPad, vh - innerPad, -1, -1],
+          ]) {
+            const x = Math.round(cx) + 0.5;
+            const y = Math.round(cy) + 0.5;
+            ctx.moveTo(x, y + dy * innerArm);
+            ctx.lineTo(x, y);
+            ctx.lineTo(x + dx * innerArm, y);
+          }
+          ctx.stroke();
+
+          // Faint vertical guide hairlines along left & right rune streams (desktop/tablet)
+          if (vw >= 780) {
+            const lineXLeft = 64.5;
+            const lineXRight = Math.round(vw - 64) + 0.5;
+            const vGrad = ctx.createLinearGradient(0, pad + 32, 0, vh - pad - 32);
+            vGrad.addColorStop(0, "rgba(255, 210, 110, 0)");
+            vGrad.addColorStop(0.2, `rgba(255, 210, 110, ${(0.07 + activity * 0.08).toFixed(3)})`);
+            vGrad.addColorStop(0.8, `rgba(255, 210, 110, ${(0.07 + activity * 0.08).toFixed(3)})`);
+            vGrad.addColorStop(1, "rgba(255, 210, 110, 0)");
+            ctx.strokeStyle = vGrad;
+            ctx.beginPath();
+            ctx.moveTo(lineXLeft, pad + 32);
+            ctx.lineTo(lineXLeft, vh - pad - 32);
+            ctx.moveTo(lineXRight, pad + 32);
+            ctx.lineTo(lineXRight, vh - pad - 32);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        let bgActivity = 0;
+        let lastTs = performance.now();
+
+        function renderBg(now) {
+          const dt = Math.min((now - lastTs) / 1000, 0.05);
+          lastTs = now;
+          const timeSec = now * 0.001;
+
+          const isActive = orbEl ? orbEl.classList.contains("active") : false;
+          const target = isActive ? 1 : 0;
+          bgActivity += (target - bgActivity) * Math.min(1, dt * (isActive ? 3.5 : 2.2));
+
+          const reduced = reducedMotion.matches;
+          const motionScale = reduced ? 0.08 : 1;
+          const driftBoost = (1 + bgActivity * 2.3) * motionScale;
+          const twinkleSpeed = 1 + bgActivity * 1.45;
+
+          ctx.clearRect(0, 0, vw, vh);
+
+          // 1. Multi-layer anime starfield
+          ctx.save();
+          // Layer 0: crisp distant pinpoint stars (#e8f0ff)
+          ctx.fillStyle = "#e8f0ff";
+          for (let i = 0; i < stars.length; i++) {
+            const s = stars[i];
+            s.x += s.vx * driftBoost * dt;
+            s.y += s.vy * driftBoost * dt;
+
+            const pad = s.layer === 2 ? 28 : 8;
+            if (s.x < -pad) s.x = vw + pad;
+            if (s.x > vw + pad) s.x = -pad;
+            if (s.y < -pad) s.y = vh + pad;
+            if (s.y > vh + pad) s.y = -pad;
+
+            const wave = Math.sin(timeSec * s.twinkleFreq * twinkleSpeed + s.phase);
+            const twinkle = 1 - s.twinkleAmp * 0.5 + wave * (s.twinkleAmp * (0.5 + bgActivity * 0.35));
+            const alpha = Math.min(1, Math.max(0.06, s.baseAlpha * twinkle * (1 + bgActivity * 0.28)));
+
+            if (s.layer === 0) {
+              ctx.globalAlpha = alpha;
+              ctx.beginPath();
+              ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (s.layer === 1) {
+              ctx.globalAlpha = alpha;
+              const sz = s.size * (1 + bgActivity * 0.14);
+              ctx.drawImage(s.sprite, s.x - sz / 2, s.y - sz / 2, sz, sz);
+            } else {
+              // 4-point anime sparkle stars with gentle breathing scale
+              ctx.globalAlpha = alpha;
+              const sz = s.size * (0.88 + (wave * 0.5 + 0.5) * 0.28 + bgActivity * 0.18);
+              ctx.drawImage(s.sprite, s.x - sz / 2, s.y - sz / 2, sz, sz);
+            }
+          }
+          ctx.restore();
+
+          // 2. Occasional subtle thin shooting star
+          if (!reduced) {
+            if (!shootingStar) {
+              nextShootingStarIn -= dt * (1 + bgActivity * 0.8);
+              if (nextShootingStarIn <= 0) {
+                spawnShootingStar();
+                nextShootingStarIn = 4.0 + Math.random() * 5.5;
+              }
+            } else {
+              const ss = shootingStar;
+              ss.life += dt;
+              ss.x += ss.vx * dt;
+              ss.y += ss.vy * dt;
+
+              const progress = ss.life / ss.maxLife;
+              if (progress >= 1) {
+                shootingStar = null;
+              } else {
+                const fade = Math.sin(progress * Math.PI);
+                const speedMag = Math.hypot(ss.vx, ss.vy) || 1;
+                const tx = ss.x - (ss.vx / speedMag) * ss.length;
+                const ty = ss.y - (ss.vy / speedMag) * ss.length;
+
+                ctx.save();
+                ctx.globalCompositeOperation = "lighter";
+                const grad = ctx.createLinearGradient(ss.x, ss.y, tx, ty);
+                const headColor =
+                  ss.tint === "gold"
+                    ? `rgba(255, 240, 196, ${(0.82 * fade).toFixed(3)})`
+                    : `rgba(220, 238, 255, ${(0.82 * fade).toFixed(3)})`;
+                const midColor =
+                  ss.tint === "gold"
+                    ? `rgba(255, 214, 128, ${(0.32 * fade).toFixed(3)})`
+                    : `rgba(164, 208, 255, ${(0.32 * fade).toFixed(3)})`;
+                grad.addColorStop(0, headColor);
+                grad.addColorStop(0.35, midColor);
+                grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 1.35;
+                ctx.lineCap = "round";
+                ctx.beginPath();
+                ctx.moveTo(ss.x, ss.y);
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+
+                // Tiny bright head pinpoint
+                ctx.fillStyle = `rgba(255, 255, 255, ${(0.9 * fade).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(ss.x, ss.y, 1.4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+          }
+
+          // 3. Subtle low-opacity gold vertical arcane rune columns along far left & right edges
+          if (vw >= 460) {
+            const showTier2 = vw >= 860;
+            const visibleCount = Math.ceil(vh / GLYPH_STEP) + 2;
+            const fadeZone = Math.min(130, vh * 0.22);
+
+            ctx.save();
+            for (let sIdx = 0; sIdx < streamDefs.length; sIdx++) {
+              const s = streamDefs[sIdx];
+              if (s.tier === 2 && !showTier2) continue;
+
+              s.scroll += s.speed * s.dir * (1 + bgActivity * 1.65) * motionScale * dt;
+              const x = s.side === "left" ? s.offset : vw - s.offset;
+              const baseOffset = ((s.scroll % GLYPH_STEP) + GLYPH_STEP) % GLYPH_STEP;
+              const indexShift = Math.floor(s.scroll / GLYPH_STEP);
+
+              for (let row = -1; row < visibleCount; row++) {
+                const y = row * GLYPH_STEP + baseOffset;
+                if (y < -20 || y > vh + 20) continue;
+
+                const edgeFade = Math.min(
+                  1,
+                  Math.max(0, y / fadeZone),
+                  Math.max(0, (vh - y) / fadeZone),
+                );
+                if (edgeFade <= 0.01) continue;
+
+                const glyphId = Math.abs((row - indexShift) * 7 + s.seed);
+                const sprite = s.palette[glyphId % s.palette.length];
+                const shimmer =
+                  0.8 + 0.2 * Math.sin(timeSec * 1.6 + glyphId * 0.9);
+                const alpha =
+                  (s.tier === 1 ? 0.14 : 0.1) *
+                  edgeFade *
+                  shimmer *
+                  (1 + bgActivity * 0.45);
+
+                ctx.globalAlpha = Math.min(0.24, alpha);
+                ctx.drawImage(sprite, x - 13, y - 13, 26, 26);
+              }
+            }
+            ctx.restore();
+          }
+
+          // 4. Faint thin golden HUD corner brackets & edge hairlines
+          drawHudBrackets(bgActivity);
+
+          requestAnimationFrame(renderBg);
+        }
+
+        requestAnimationFrame(renderBg);
+      })();
+    </script>
+  </body>
+</html>
