@@ -5,11 +5,14 @@ import io
 import json
 import os
 import re
-from typing import Any
+import subprocess
+from typing import Any, Optional
+import webbrowser
 
 from ddgs import DDGS
 import edge_tts
 import httpx
+import psutil
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -186,7 +189,11 @@ def clean_text_for_tts(text: str) -> str:
     return cleaned or text
 
 
-def make_assistant_reply(content: str) -> dict[str, Any]:
+def make_assistant_reply(
+    content: str,
+    timer_seconds: Optional[int] = None,
+    timer_label: Optional[str] = None,
+) -> dict[str, Any]:
     return {
         "choices": [
             {
@@ -195,8 +202,216 @@ def make_assistant_reply(content: str) -> dict[str, Any]:
                     "content": content,
                 }
             }
-        ]
+        ],
+        "timer_seconds": timer_seconds,
+        "timer_label": timer_label,
     }
+
+
+# =====================================================================
+# Skill #5: Command (System Diagnostics, Whitelisted Launcher, Timers)
+# =====================================================================
+DIAGNOSTICS_TRIGGERS = (
+    "/status",
+    "pc status",
+    "pc stats",
+    "system status",
+    "check cpu",
+    "check ram",
+    "cpu usage",
+    "ram usage",
+    "battery",
+)
+
+
+def _launch_terminal() -> None:
+    try:
+        subprocess.Popen("wt.exe")
+    except OSError:
+        subprocess.Popen("powershell.exe")
+
+
+LAUNCH_WHITELIST: dict[str, tuple[str, Any]] = {
+    "vscode": ("VS Code", lambda: subprocess.Popen("code", shell=True)),
+    "vs code": ("VS Code", lambda: subprocess.Popen("code", shell=True)),
+    "chrome": ("Google Chrome", lambda: subprocess.Popen("start chrome", shell=True)),
+    "calculator": ("Calculator", lambda: subprocess.Popen("calc.exe")),
+    "calc": ("Calculator", lambda: subprocess.Popen("calc.exe")),
+    "notepad": ("Notepad", lambda: subprocess.Popen("notepad.exe")),
+    "task manager": ("Task Manager", lambda: subprocess.Popen("taskmgr.exe")),
+    "file explorer": ("File Explorer", lambda: subprocess.Popen("explorer.exe")),
+    "explorer": ("File Explorer", lambda: subprocess.Popen("explorer.exe")),
+    "terminal": ("Terminal", _launch_terminal),
+    "powershell": ("PowerShell", _launch_terminal),
+    "github": ("GitHub", lambda: webbrowser.open("https://github.com")),
+    "youtube": ("YouTube", lambda: webbrowser.open("https://www.youtube.com")),
+}
+
+
+def _collect_system_diagnostics() -> str:
+    cpu = psutil.cpu_percent(interval=0.3)
+    mem = psutil.virtual_memory()
+    used_gb = mem.used / (1024**3)
+    total_gb = mem.total / (1024**3)
+
+    parts = [
+        f"Report. Host system diagnostics complete. CPU load is {cpu:.0f}%.",
+        f"Memory utilization is {mem.percent:.0f}% ({used_gb:.1f} of {total_gb:.1f} GB).",
+    ]
+
+    try:
+        disk = psutil.disk_usage("C:\\")
+        free_gb = disk.free / (1024**3)
+        parts.append(
+            f"Primary C drive is {disk.percent:.0f}% full with {free_gb:.1f} GB available."
+        )
+    except Exception:
+        pass
+
+    try:
+        battery = psutil.sensors_battery()
+        if battery is not None:
+            plug_state = "charging" if battery.power_plugged else "on battery"
+            parts.append(f"Power cell is at {battery.percent:.0f}% ({plug_state}).")
+    except Exception:
+        pass
+
+    return " ".join(parts)
+
+
+def try_launch_target(user_text: str) -> Optional[dict[str, Any]]:
+    text = user_text.strip()
+    lower = text.lower()
+    target_raw = None
+    for prefix in ("/open ", "open ", "launch "):
+        if lower.startswith(prefix):
+            target_raw = lower[len(prefix):].strip().rstrip(".!? ")
+            break
+    if not target_raw:
+        return None
+
+    # Strip polite trailing "please" if present
+    if target_raw.endswith(" please"):
+        target_raw = target_raw[:-7].strip()
+
+    entry = LAUNCH_WHITELIST.get(target_raw)
+    if not entry:
+        return None
+
+    display_name, launcher = entry
+    print(f"[Great Sage] Invoking Command (Launch): {display_name}")
+    try:
+        launcher()
+    except Exception as exc:
+        print(f"[Great Sage] Launch error for {display_name}: {exc}")
+        return make_assistant_reply(
+            f"Notice. Launch sequence for {display_name} encountered an execution fault."
+        )
+    return make_assistant_reply(f"Notice. Executing launch sequence: {display_name}.")
+
+
+def _format_duration_readable(total_seconds: int) -> str:
+    hours, rem = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(rem, 60)
+    chunks = []
+    if hours:
+        chunks.append(f"{hours} {'hour' if hours == 1 else 'hours'}")
+    if minutes:
+        chunks.append(f"{minutes} {'minute' if minutes == 1 else 'minutes'}")
+    if seconds or not chunks:
+        chunks.append(f"{seconds} {'second' if seconds == 1 else 'seconds'}")
+    if len(chunks) == 1:
+        return chunks[0]
+    return ", ".join(chunks[:-1]) + f" and {chunks[-1]}"
+
+
+DURATION_TOKEN_RE = re.compile(
+    r"(\d+)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b",
+    re.IGNORECASE,
+)
+
+
+def try_parse_timer(user_text: str) -> Optional[dict[str, Any]]:
+    text = user_text.strip()
+    lower = text.lower()
+
+    # Check if this message matches a timer / countdown / reminder trigger
+    is_timer_intent = (
+        lower.startswith("/timer ")
+        or lower.startswith("timer ")
+        or bool(re.match(r"^set\s+(?:a\s+)?(?:.+\s+)?timer\b", lower))
+        or bool(re.match(r"^remind\s+me\s+in\b", lower))
+    )
+    if not is_timer_intent:
+        return None
+
+    matches = list(DURATION_TOKEN_RE.finditer(text))
+    if not matches:
+        return None
+
+    total_seconds = 0
+    for m in matches:
+        value = int(m.group(1))
+        unit = m.group(2).lower()
+        if unit.startswith("h"):
+            total_seconds += value * 3600
+        elif unit.startswith("m"):
+            total_seconds += value * 60
+        else:
+            total_seconds += value
+
+    total_seconds = max(1, min(86400, total_seconds))
+
+    # Extract optional label after the final duration token
+    after_duration = text[matches[-1].end():].strip()
+    after_duration = re.sub(r"^(?:timer\b\s*)", "", after_duration, flags=re.IGNORECASE)
+    after_duration = re.sub(
+        r"^(?:for|to|about|:|-)\s+", "", after_duration, flags=re.IGNORECASE
+    ).strip().rstrip(".!?")
+    label = after_duration if after_duration else None
+
+    readable = _format_duration_readable(total_seconds)
+    log_suffix = f" ({label})" if label else ""
+    print(f"[Great Sage] Invoking Command (Timer): {total_seconds}s{log_suffix}")
+
+    reply_text = (
+        f"Notice. Countdown initialized for {readable}: {label}."
+        if label
+        else f"Notice. Countdown initialized for {readable}."
+    )
+    return make_assistant_reply(
+        reply_text,
+        timer_seconds=total_seconds,
+        timer_label=label,
+    )
+
+
+async def handle_command_skill(user_text: str) -> Optional[dict[str, Any]]:
+    """Run Skill #5 (Diagnostics, Safe Whitelisted Launcher, or Spoken Timers)."""
+    text = user_text.strip()
+    if not text:
+        return None
+
+    lower = text.lower()
+    normalized = lower.rstrip("?!. ")
+
+    # a) System Diagnostics
+    if normalized == "/status" or any(t in lower for t in DIAGNOSTICS_TRIGGERS[1:]):
+        print("[Great Sage] Invoking Command (Diagnostics)")
+        report = await asyncio.to_thread(_collect_system_diagnostics)
+        return make_assistant_reply(report)
+
+    # b) Safe Whitelisted App & Site Launcher
+    launch_res = try_launch_target(text)
+    if launch_res is not None:
+        return launch_res
+
+    # c) Timer Parser
+    timer_res = try_parse_timer(text)
+    if timer_res is not None:
+        return timer_res
+
+    return None
 
 
 def apply_appraisal_attachment(
@@ -498,12 +713,17 @@ async def chat(req: ChatRequest):
     messages = [dict(m) for m in req.messages]
     vision_only = False
 
-    # Direct Archive commands & auto-capture (only when no file attachment is present)
+    # Direct Archive & Command skills (only when no file attachment is present)
     if not req.attachment:
         latest_user_text = get_latest_user_text(messages)
         archive_reply = handle_archive_command(latest_user_text)
         if archive_reply is not None:
             return make_assistant_reply(archive_reply)
+
+        command_reply = await handle_command_skill(latest_user_text)
+        if command_reply is not None:
+            return command_reply
+
         maybe_auto_capture_fact(latest_user_text)
 
     if req.attachment:

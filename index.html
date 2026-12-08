@@ -170,6 +170,29 @@
       body.chat-active .status {
         margin-top: 2px;
       }
+      .timer-hud {
+        position: relative;
+        z-index: 5;
+        font-family:
+          "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+        font-size: 0.78rem;
+        letter-spacing: 1.8px;
+        text-transform: uppercase;
+        color: #ffe28a;
+        background: rgba(8, 16, 26, 0.56);
+        border: 1px solid rgba(255, 204, 77, 0.32);
+        border-radius: 999px;
+        padding: 3px 13px;
+        margin-top: 2px;
+        margin-bottom: 4px;
+        text-shadow: 0 0 10px rgba(255, 204, 77, 0.45);
+        box-shadow: 0 0 14px rgba(255, 196, 70, 0.12);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      .timer-hud[hidden] {
+        display: none;
+      }
 
       @media (max-width: 480px), (max-height: 700px) {
         .orb-container {
@@ -599,6 +622,7 @@
         <canvas class="orb-canvas orb-canvas-front" id="orbCanvasFront"></canvas>
       </div>
       <div class="status" id="status">Notice. Awaiting Input.</div>
+      <div class="timer-hud" id="timerHud" hidden></div>
     </div>
 
     <div class="chat-box" id="chatBox"></div>
@@ -677,6 +701,7 @@
       let currentAudioSource = null;
       let ttsAbortController = null;
       let speechToken = 0;
+      let resolvePendingSpeech = null;
 
       // Real-time Voice Resonance state (0.0 to 1.0, smoothly interpolated)
       let voiceLevel = 0;
@@ -988,6 +1013,11 @@
       function stopCurrentSpeech() {
         speechToken++;
         stopVoiceAnalysis();
+        if (resolvePendingSpeech) {
+          const done = resolvePendingSpeech;
+          resolvePendingSpeech = null;
+          done();
+        }
         if (ttsAbortController) {
           ttsAbortController.abort();
           ttsAbortController = null;
@@ -1080,35 +1110,44 @@
       }
 
       function speakWithBrowserFallback(text, token) {
-        if (!("speechSynthesis" in window) || token !== speechToken) {
-          if (token === speechToken) {
-            orb.classList.remove("active");
-            statusEl.textContent = "Notice. Awaiting Input.";
+        return new Promise((resolve) => {
+          if (!("speechSynthesis" in window) || token !== speechToken) {
+            if (token === speechToken) {
+              orb.classList.remove("active");
+              statusEl.textContent = "Notice. Awaiting Input.";
+            }
+            resolve();
+            return;
           }
-          return;
-        }
-        if (!fallbackVoice) loadFallbackVoice();
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        if (fallbackVoice) {
-          utter.voice = fallbackVoice;
-          utter.lang = fallbackVoice.lang;
-        }
-        utter.rate = 0.96;
-        utter.pitch = 1.05;
-        utter.onstart = () => {
-          if (token !== speechToken) return;
-          orb.classList.add("active");
-          statusEl.textContent = "Report. Transmitting Response...";
-        };
-        const finishSpeech = () => {
-          if (token !== speechToken) return;
-          orb.classList.remove("active");
-          statusEl.textContent = "Notice. Awaiting Input.";
-        };
-        utter.onend = finishSpeech;
-        utter.onerror = finishSpeech;
-        window.speechSynthesis.speak(utter);
+          if (!fallbackVoice) loadFallbackVoice();
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          if (fallbackVoice) {
+            utter.voice = fallbackVoice;
+            utter.lang = fallbackVoice.lang;
+          }
+          utter.rate = 0.96;
+          utter.pitch = 1.05;
+          resolvePendingSpeech = resolve;
+          utter.onstart = () => {
+            if (token !== speechToken) return;
+            orb.classList.add("active");
+            statusEl.textContent = "Report. Transmitting Response...";
+          };
+          const finishSpeech = () => {
+            if (resolvePendingSpeech === resolve) {
+              resolvePendingSpeech = null;
+            }
+            if (token === speechToken) {
+              orb.classList.remove("active");
+              statusEl.textContent = "Notice. Awaiting Input.";
+            }
+            resolve();
+          };
+          utter.onend = finishSpeech;
+          utter.onerror = finishSpeech;
+          window.speechSynthesis.speak(utter);
+        });
       }
 
       async function speak(text) {
@@ -1148,29 +1187,37 @@
           const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
           if (token !== speechToken) return;
 
-          const source = ctx.createBufferSource();
-          source.buffer = audioBuffer;
-          source.connect(analyserNode);
-          source.connect(convolverNode);
-          currentAudioSource = source;
+          await new Promise((resolve) => {
+            const source = ctx.createBufferSource();
+            source.buffer = audioBuffer;
+            source.connect(analyserNode);
+            source.connect(convolverNode);
+            currentAudioSource = source;
+            resolvePendingSpeech = resolve;
 
-          source.onended = () => {
-            if (currentAudioSource === source) {
-              try {
-                source.disconnect();
-              } catch (_) {}
-              currentAudioSource = null;
-            }
-            if (token !== speechToken) return;
-            stopVoiceAnalysis();
-            orb.classList.remove("active");
-            statusEl.textContent = "Notice. Awaiting Input.";
-          };
+            source.onended = () => {
+              if (currentAudioSource === source) {
+                try {
+                  source.disconnect();
+                } catch (_) {}
+                currentAudioSource = null;
+              }
+              if (resolvePendingSpeech === resolve) {
+                resolvePendingSpeech = null;
+              }
+              if (token === speechToken) {
+                stopVoiceAnalysis();
+                orb.classList.remove("active");
+                statusEl.textContent = "Notice. Awaiting Input.";
+              }
+              resolve();
+            };
 
-          orb.classList.add("active");
-          statusEl.textContent = "Report. Transmitting Response...";
-          source.start(0);
-          startVoiceAnalysis();
+            orb.classList.add("active");
+            statusEl.textContent = "Report. Transmitting Response...";
+            source.start(0);
+            startVoiceAnalysis();
+          });
         } catch (err) {
           if (err.name === "AbortError" || token !== speechToken) return;
           stopVoiceAnalysis();
@@ -1178,8 +1225,125 @@
             "Local Edge-TTS server unreachable; falling back to speechSynthesis:",
             err,
           );
-          speakWithBrowserFallback(cleanText, token);
+          await speakWithBrowserFallback(cleanText, token);
         }
+      }
+
+      // Active spoken countdown timers + Live Countdown HUD + Synthesized Alert Chime
+      const timerHudEl = document.getElementById("timerHud");
+      let activeTimers = []; // Array of { id, endsAt, label }
+      let timerHudInterval = null;
+
+      function formatCountdown(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const hrs = Math.floor(s / 3600);
+        const mins = Math.floor((s % 3600) / 60);
+        const secs = s % 60;
+        const pad = (n) => String(n).padStart(2, "0");
+        return hrs > 0
+          ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}`
+          : `${pad(mins)}:${pad(secs)}`;
+      }
+
+      function updateTimerHud() {
+        if (!timerHudEl) return;
+        if (activeTimers.length === 0) {
+          timerHudEl.hidden = true;
+          timerHudEl.textContent = "";
+          if (timerHudInterval !== null) {
+            clearInterval(timerHudInterval);
+            timerHudInterval = null;
+          }
+          return;
+        }
+
+        const nextTimer = activeTimers.reduce((earliest, item) =>
+          item.endsAt < earliest.endsAt ? item : earliest,
+        );
+        const remainingSec = Math.max(
+          0,
+          Math.ceil((nextTimer.endsAt - Date.now()) / 1000),
+        );
+        const clock = formatCountdown(remainingSec);
+        const labelPart = nextTimer.label ? ` — ${nextTimer.label}` : "";
+        const extraPart =
+          activeTimers.length > 1 ? ` (+${activeTimers.length - 1})` : "";
+        timerHudEl.textContent = `COUNTDOWN: ${clock}${labelPart}${extraPart}`;
+        timerHudEl.hidden = false;
+      }
+
+      async function playTimerChime() {
+        try {
+          const ctx = ensureAudioGraph();
+          if (ctx.state === "suspended") {
+            await ctx.resume();
+          }
+          const now = ctx.currentTime;
+          const harmonics = [
+            { freq: 880, peak: 0.16, dur: 0.65, delay: 0 },
+            { freq: 1318.51, peak: 0.11, dur: 0.72, delay: 0.08 },
+            { freq: 1760, peak: 0.06, dur: 0.55, delay: 0.08 },
+          ];
+          for (const h of harmonics) {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(h.freq, now + h.delay);
+
+            gain.gain.setValueAtTime(0.0001, now + h.delay);
+            gain.gain.linearRampToValueAtTime(h.peak, now + h.delay + 0.015);
+            gain.gain.exponentialRampToValueAtTime(
+              0.0001,
+              now + h.delay + h.dur,
+            );
+
+            osc.connect(gain);
+            gain.connect(dryGainNode);
+            gain.connect(convolverNode);
+            osc.start(now + h.delay);
+            osc.stop(now + h.delay + h.dur + 0.02);
+          }
+          await new Promise((r) => setTimeout(r, 380));
+        } catch (_) {}
+      }
+
+      function scheduleTimer(seconds, label) {
+        const ms = Math.max(1000, Math.round(seconds * 1000));
+        const endsAt = Date.now() + ms;
+        const entry = { id: null, endsAt, label };
+
+        entry.id = setTimeout(async () => {
+          activeTimers = activeTimers.filter((t) => t !== entry);
+          updateTimerHud();
+
+          const alertText = label
+            ? `Notice. Timer complete: ${label}.`
+            : "Notice. The designated countdown has concluded.";
+          document.body.classList.add("chat-active");
+          messages.push({ role: "assistant", content: alertText });
+          appendMessage("ai", alertText);
+
+          if (voiceEnabled) {
+            await playTimerChime();
+            speak(alertText);
+          } else {
+            statusEl.textContent = "Notice. Countdown Concluded.";
+          }
+        }, ms);
+
+        activeTimers.push(entry);
+        updateTimerHud();
+        if (timerHudInterval === null) {
+          timerHudInterval = setInterval(updateTimerHud, 250);
+        }
+      }
+
+      function cancelAllTimers() {
+        for (const t of activeTimers) {
+          clearTimeout(t.id);
+        }
+        activeTimers = [];
+        updateTimerHud();
       }
 
       async function sendMessage(textOverride) {
@@ -1191,6 +1355,27 @@
         unlockAudioContext();
         document.body.classList.add("chat-active");
         userInput.value = "";
+
+        // Handle local timer cancellation command immediately
+        if (
+          !activeAttachment &&
+          /^(\/cancel-timers|cancel timers?)[.!?]*$/i.test(text)
+        ) {
+          cancelAllTimers();
+          appendMessage("user", text);
+          const cancelReply =
+            "Notice. All active countdowns have been terminated.";
+          messages.push({ role: "user", content: text });
+          messages.push({ role: "assistant", content: cancelReply });
+          appendMessage("ai", cancelReply);
+          if (voiceEnabled) {
+            speak(cancelReply);
+          } else {
+            orb.classList.remove("active");
+            statusEl.textContent = "Notice. Awaiting Input.";
+          }
+          return;
+        }
 
         let attachmentPayload = null;
         if (activeAttachment) {
@@ -1243,11 +1428,22 @@
           messages.push({ role: "assistant", content: reply });
           appendMessage("ai", reply);
 
+          const timerSec = Number(data.timer_seconds) || 0;
+          const timerLabel = data.timer_label || null;
+
           if (voiceEnabled) {
-            speak(reply);
+            if (timerSec > 0) {
+              await speak(reply);
+              scheduleTimer(timerSec, timerLabel);
+            } else {
+              speak(reply);
+            }
           } else {
             orb.classList.remove("active");
             statusEl.textContent = "Notice. Awaiting Input.";
+            if (timerSec > 0) {
+              scheduleTimer(timerSec, timerLabel);
+            }
           }
         } catch (err) {
           orb.classList.remove("active");
