@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from typing import Any, Optional
 import webbrowser
 
@@ -16,9 +17,15 @@ import psutil
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from pypdf import PdfReader
+
+try:
+    from PIL import Image, ImageGrab
+except ImportError:
+    Image = None
+    ImageGrab = None
 
 load_dotenv()
 
@@ -56,7 +63,22 @@ REQUEST_TIMEOUT_SECONDS = 25.0
 SEARCH_TIMEOUT_SECONDS = 8.0
 MAX_ATTACHMENT_CHARS = 12_000
 MAX_ARCHIVE_ENTRIES = 50
-MEMORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory.json")
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MEMORY_FILE = os.path.join(BASE_DIR, "memory.json")
+BEFORE_SCREEN_CAPTURE = None
+AFTER_SCREEN_CAPTURE = None
+LIVE_SCREEN_TRIGGERS = (
+    "appraise my screen",
+    "appraise screen",
+    "look at my screen",
+    "see my screen",
+    "what is on my screen",
+    "what's on my screen",
+    "whats on my screen",
+    "check my screen",
+    "analyze my screen",
+    "/screen",
+)
 AUTO_CAPTURE_PREFIXES = (
     "i am working on ",
     "i'm working on ",
@@ -708,13 +730,54 @@ def get_latest_user_text(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+def is_live_screen_request(user_text: str) -> bool:
+    cleaned = user_text.strip().rstrip("?.! ").lower()
+    if not cleaned:
+        return False
+    return any(trigger in cleaned for trigger in LIVE_SCREEN_TRIGGERS)
+
+
+def _capture_screen_jpeg_b64() -> str:
+    did_hide = False
+    if callable(BEFORE_SCREEN_CAPTURE):
+        try:
+            BEFORE_SCREEN_CAPTURE()
+            did_hide = True
+            time.sleep(0.4)
+        except Exception:
+            pass
+    try:
+        screenshot = ImageGrab.grab()
+    finally:
+        if did_hide and callable(AFTER_SCREEN_CAPTURE):
+            try:
+                AFTER_SCREEN_CAPTURE()
+            except Exception:
+                pass
+    if screenshot.mode != "RGB":
+        screenshot = screenshot.convert("RGB")
+    if screenshot.width > 1600:
+        ratio = 1600 / screenshot.width
+        new_height = max(1, int(round(screenshot.height * ratio)))
+        screenshot = screenshot.resize((1600, new_height), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    screenshot.save(buf, format="JPEG", quality=85)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+@app.get("/")
+async def serve_index():
+    return FileResponse(os.path.join(BASE_DIR, "index.html"))
+
+
 @app.post("/chat")
 async def chat(req: ChatRequest):
     messages = [dict(m) for m in req.messages]
     vision_only = False
+    active_attachment = req.attachment
 
-    # Direct Archive & Command skills (only when no file attachment is present)
-    if not req.attachment:
+    # Direct Archive, Command & Live Screen Appraisal skills (when no file attachment is present)
+    if not active_attachment:
         latest_user_text = get_latest_user_text(messages)
         archive_reply = handle_archive_command(latest_user_text)
         if archive_reply is not None:
@@ -724,11 +787,40 @@ async def chat(req: ChatRequest):
         if command_reply is not None:
             return command_reply
 
-        maybe_auto_capture_fact(latest_user_text)
+        if is_live_screen_request(latest_user_text):
+            if ImageGrab is None or Image is None:
+                return make_assistant_reply(
+                    "Notice. Live Screen Appraisal is unavailable because Pillow is not installed."
+                )
+            print("[Great Sage] Invoking Appraisal (Live Screen Capture)")
+            try:
+                screen_b64 = await asyncio.to_thread(_capture_screen_jpeg_b64)
+            except Exception as exc:
+                print(
+                    f"[Great Sage] Live screen capture error ({type(exc).__name__}): {exc}"
+                )
+                return make_assistant_reply(
+                    "Notice. Live Screen Appraisal failed. Unable to capture the display."
+                )
 
-    if req.attachment:
+            if latest_user_text.lower().startswith("/screen"):
+                custom_prompt = latest_user_text[7:].strip() or "Appraise my screen."
+                for msg in reversed(messages):
+                    if msg.get("role") == "user":
+                        msg["content"] = custom_prompt
+                        break
+
+            active_attachment = Attachment(
+                filename="live_screen.jpg",
+                mime_type="image/jpeg",
+                data=screen_b64,
+            )
+        else:
+            maybe_auto_capture_fact(latest_user_text)
+
+    if active_attachment:
         vision_only, appraisal_err = apply_appraisal_attachment(
-            messages, req.attachment
+            messages, active_attachment
         )
         if appraisal_err:
             return make_assistant_reply(appraisal_err)
@@ -750,7 +842,7 @@ async def chat(req: ChatRequest):
 
     # Skip web search when appraising an attached file/screenshot directly
     query, is_slash_search = (
-        (None, False) if req.attachment else extract_search_query(messages)
+        (None, False) if active_attachment else extract_search_query(messages)
     )
 
     if query:

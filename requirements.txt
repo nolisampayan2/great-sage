@@ -7,3 +7,7 @@ ddgs
 pypdf
 psutil
 pydantic
+pywebview
+pillow
+pystray
+pynput

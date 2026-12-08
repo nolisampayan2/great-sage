@@ -1,0 +1,297 @@
+import ctypes
+import math
+import os
+import socket
+import sys
+import threading
+import time
+import urllib.request
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+os.chdir(BASE_DIR)
+
+from PIL import Image, ImageDraw
+from pynput import keyboard
+import pystray
+import uvicorn
+import webview
+
+import server
+
+HOST = "127.0.0.1"
+PORT = 8000
+APP_URL = f"http://{HOST}:{PORT}/"
+
+HUD_WIDTH = 680
+HUD_HEIGHT = 460
+EXPANDED_WIDTH = 1120
+EXPANDED_HEIGHT = 760
+
+
+def is_port_listening(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=0.4):
+            return True
+    except OSError:
+        return False
+
+
+def start_backend_server() -> None:
+    uvicorn.run(server.app, host=HOST, port=PORT, log_level="warning")
+
+
+def wait_for_server(url: str, timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=0.6) as resp:
+                if resp.status == 200:
+                    return True
+        except Exception:
+            pass
+        time.sleep(0.15)
+    return False
+
+
+def get_centered_coords(width: int, height: int) -> tuple[int, int]:
+    try:
+        screen_w = ctypes.windll.user32.GetSystemMetrics(0)
+        screen_h = ctypes.windll.user32.GetSystemMetrics(1)
+    except Exception:
+        screen_w, screen_h = 1920, 1080
+    x = max(0, (screen_w - width) // 2)
+    y = max(0, (screen_h - height) // 2)
+    return x, y
+
+
+def create_tray_icon_image() -> Image.Image:
+    """Generate a crisp 64x64 golden Great Sage magic-circle icon in memory."""
+    size = 64
+    cx = cy = size // 2
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    # Deep obsidian circular backdrop
+    draw.ellipse((1, 1, size - 2, size - 2), fill=(7, 8, 15, 255))
+
+    # Subtle golden core aura rings
+    draw.ellipse((12, 12, size - 13, size - 13), fill=(212, 148, 28, 70))
+    draw.ellipse((18, 18, size - 19, size - 19), fill=(245, 200, 76, 130))
+
+    # Double golden outer rings
+    draw.ellipse((4, 4, size - 5, size - 5), outline=(245, 200, 76, 255), width=3)
+    draw.ellipse((10, 10, size - 11, size - 11), outline=(212, 148, 28, 235), width=2)
+
+    # 8 perimeter rune tick marks
+    for i in range(8):
+        angle = math.radians(i * 45)
+        x1 = cx + math.cos(angle) * 20
+        y1 = cy + math.sin(angle) * 20
+        x2 = cx + math.cos(angle) * 26
+        y2 = cy + math.sin(angle) * 26
+        draw.line((x1, y1, x2, y2), fill=(245, 200, 76, 255), width=2)
+
+    # Sharp 4-point primary starburst + diagonal 4-point secondary flare
+    primary_star = [
+        (cx, 12),
+        (cx + 3, cy - 3),
+        (size - 12, cy),
+        (cx + 3, cy + 3),
+        (cx, size - 12),
+        (cx - 3, cy + 3),
+        (12, cy),
+        (cx - 3, cy - 3),
+    ]
+    secondary_star = [
+        (20, 20),
+        (cx, cy - 3),
+        (size - 20, 20),
+        (cx + 3, cy),
+        (size - 20, size - 20),
+        (cx, cy + 3),
+        (20, size - 20),
+        (cx - 3, cy),
+    ]
+    draw.polygon(secondary_star, fill=(245, 200, 76, 220))
+    draw.polygon(primary_star, fill=(255, 248, 214, 255))
+    draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=(255, 255, 255, 255))
+
+    return img
+
+
+def main() -> None:
+    if not is_port_listening(HOST, PORT):
+        server_thread = threading.Thread(target=start_backend_server, daemon=True)
+        server_thread.start()
+        wait_for_server(APP_URL, timeout=10.0)
+
+    state_lock = threading.Lock()
+    state = {"visible": True, "expanded": False, "quitting": False}
+    tray_ref: dict[str, object] = {"icon": None, "hotkeys": None}
+    window_ref: dict[str, object] = {"window": None}
+
+    def position_and_show(expanded: bool) -> None:
+        win = window_ref["window"]
+        if win is None:
+            return
+        w, h = (EXPANDED_WIDTH, EXPANDED_HEIGHT) if expanded else (HUD_WIDTH, HUD_HEIGHT)
+        x, y = get_centered_coords(w, h)
+        try:
+            win.restore()
+        except Exception:
+            pass
+        try:
+            win.resize(w, h)
+            win.move(x, y)
+        except Exception:
+            pass
+        try:
+            win.on_top = not expanded
+        except Exception:
+            pass
+        try:
+            win.show()
+        except Exception:
+            pass
+        try:
+            label = "Compact" if expanded else "Expand"
+            win.evaluate_js(
+                f"const b = document.getElementById('expandToggle'); if (b) b.textContent = '{label}';"
+                "const el = document.getElementById('userInput'); if (el) el.focus();"
+            )
+        except Exception:
+            pass
+
+    def summon_hud() -> None:
+        with state_lock:
+            state["visible"] = True
+            state["expanded"] = False
+        position_and_show(expanded=False)
+
+    def restore_current_hud() -> None:
+        with state_lock:
+            state["visible"] = True
+            expanded = state["expanded"]
+        position_and_show(expanded=expanded)
+
+    def hide_window() -> None:
+        win = window_ref["window"]
+        with state_lock:
+            state["visible"] = False
+        if win is not None:
+            try:
+                win.hide()
+            except Exception:
+                pass
+
+    def toggle_window() -> None:
+        with state_lock:
+            currently_visible = state["visible"]
+        if currently_visible:
+            hide_window()
+        else:
+            summon_hud()
+
+    class DesktopApi:
+        def toggle_expand(self) -> dict[str, bool]:
+            with state_lock:
+                state["expanded"] = not state["expanded"]
+                expanded = state["expanded"]
+                state["visible"] = True
+            position_and_show(expanded=expanded)
+            return {"expanded": expanded}
+
+    init_x, init_y = get_centered_coords(HUD_WIDTH, HUD_HEIGHT)
+    window = webview.create_window(
+        "Great Sage",
+        APP_URL,
+        width=HUD_WIDTH,
+        height=HUD_HEIGHT,
+        x=init_x,
+        y=init_y,
+        min_size=(540, 400),
+        on_top=True,
+        background_color="#07080f",
+        js_api=DesktopApi(),
+    )
+    window_ref["window"] = window
+
+    def on_closing() -> bool:
+        with state_lock:
+            if state["quitting"]:
+                return True
+        hide_window()
+        return False
+
+    def quit_app(icon=None, item=None) -> None:
+        with state_lock:
+            state["quitting"] = True
+        hk = tray_ref.get("hotkeys")
+        if hk is not None:
+            try:
+                hk.stop()
+            except Exception:
+                pass
+        ti = icon or tray_ref.get("icon")
+        if ti is not None:
+            try:
+                ti.stop()
+            except Exception:
+                pass
+        os._exit(0)
+
+    # Wire Live Screen Appraisal hooks so Great Sage hides cleanly during capture and restores after
+    server.BEFORE_SCREEN_CAPTURE = hide_window
+    server.AFTER_SCREEN_CAPTURE = restore_current_hud
+
+    # Intercept window close button to minimize quietly to system tray
+    window.events.closing += on_closing
+
+    # Start system tray icon in background daemon thread
+    tray_menu = pystray.Menu(
+        pystray.MenuItem(
+            "Summon Great Sage (Ctrl+Alt+G)",
+            lambda icon, item: summon_hud(),
+            default=True,
+        ),
+        pystray.MenuItem(
+            "Hide to Tray",
+            lambda icon, item: hide_window(),
+        ),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Quit Great Sage", quit_app),
+    )
+    tray_icon = pystray.Icon(
+        "GreatSage",
+        create_tray_icon_image(),
+        "Great Sage",
+        tray_menu,
+    )
+    tray_ref["icon"] = tray_icon
+    threading.Thread(target=tray_icon.run, daemon=True).start()
+
+    # Start global Ctrl + Alt + G summon hotkey listener in background daemon thread
+    def run_hotkeys() -> None:
+        try:
+            hotkeys = keyboard.GlobalHotKeys(
+                {
+                    "<ctrl>+<alt>+g": lambda: threading.Thread(
+                        target=toggle_window, daemon=True
+                    ).start()
+                }
+            )
+            tray_ref["hotkeys"] = hotkeys
+            hotkeys.start()
+        except Exception:
+            pass
+
+    threading.Thread(target=run_hotkeys, daemon=True).start()
+
+    webview.start()
+    quit_app()
+
+
+if __name__ == "__main__":
+    main()
