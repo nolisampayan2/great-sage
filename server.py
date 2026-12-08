@@ -1,5 +1,7 @@
 import asyncio
+import base64
 from datetime import date
+import io
 import os
 import re
 from typing import Any
@@ -12,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from pypdf import PdfReader
 
 load_dotenv()
 
@@ -22,6 +25,7 @@ PROVIDERS = [
         "model": "openai/gpt-oss-20b",
         "api_key": os.getenv("GROQ_API_KEY", "").strip(),
         "extra_headers": {},
+        "supports_vision": False,
     },
     {
         "name": "Google AI Studio",
@@ -29,6 +33,7 @@ PROVIDERS = [
         "model": "gemini-3.5-flash-lite",
         "api_key": os.getenv("GEMINI_API_KEY", "").strip(),
         "extra_headers": {},
+        "supports_vision": True,
     },
     {
         "name": "OpenRouter",
@@ -39,11 +44,25 @@ PROVIDERS = [
             "HTTP-Referer": "http://127.0.0.1:8000",
             "X-Title": "Great Sage",
         },
+        "supports_vision": True,
     },
 ]
 
 REQUEST_TIMEOUT_SECONDS = 25.0
 SEARCH_TIMEOUT_SECONDS = 8.0
+MAX_ATTACHMENT_CHARS = 12_000
+TEXT_FILE_EXTENSIONS = {
+    ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css", ".scss",
+    ".json", ".md", ".txt", ".csv", ".yaml", ".yml", ".sql", ".xml",
+    ".sh", ".bat", ".ps1", ".log", ".ini", ".toml", ".cfg", ".java",
+    ".c", ".cpp", ".h", ".cs", ".go", ".rs", ".php", ".rb",
+}
+IMAGE_MIME_BY_EXT = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
 EXHAUSTED_MESSAGE = (
     "Notice. All computation cores are currently exhausted. Please try again shortly."
 )
@@ -70,8 +89,15 @@ app.add_middleware(
 )
 
 
+class Attachment(BaseModel):
+    filename: str
+    mime_type: str = "application/octet-stream"
+    data: str
+
+
 class ChatRequest(BaseModel):
     messages: list[dict[str, Any]]
+    attachment: Attachment | None = None
 
 
 class TTSRequest(BaseModel):
@@ -143,10 +169,160 @@ def clean_text_for_tts(text: str) -> str:
     return cleaned or text
 
 
+def make_assistant_reply(content: str) -> dict[str, Any]:
+    return {
+        "choices": [
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": content,
+                }
+            }
+        ]
+    }
+
+
+def apply_appraisal_attachment(
+    messages: list[dict[str, Any]], attachment: Attachment
+) -> tuple[bool, str | None]:
+    """
+    Process an attached image, PDF, or code/text file and inject it into the latest user message.
+    Returns (use_vision_providers_only, error_notice_if_failed).
+    """
+    filename = (attachment.filename or "untitled").strip()
+    ext = os.path.splitext(filename)[1].lower()
+    mime = (attachment.mime_type or "").lower().strip()
+    raw_b64 = attachment.data.strip()
+    if "," in raw_b64 and raw_b64.startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+
+    print(f"[Great Sage] Invoking Appraisal: {filename}")
+
+    # Find latest user message index
+    user_idx = None
+    for idx in range(len(messages) - 1, -1, -1):
+        if messages[idx].get("role") == "user":
+            user_idx = idx
+            break
+    if user_idx is None:
+        messages.append({"role": "user", "content": "Appraise this."})
+        user_idx = len(messages) - 1
+
+    user_text = str(messages[user_idx].get("content", "")).strip() or "Appraise this."
+
+    try:
+        raw_bytes = base64.b64decode(raw_b64, validate=False)
+    except Exception:
+        return (
+            False,
+            "Notice. Appraisal failed. The attached file data could not be decoded.",
+        )
+
+    # 1. Images -> OpenAI-compatible multimodal content array (vision providers only)
+    if mime.startswith("image/") or ext in IMAGE_MIME_BY_EXT:
+        resolved_mime = mime if mime.startswith("image/") else IMAGE_MIME_BY_EXT[ext]
+        data_url = f"data:{resolved_mime};base64,{raw_b64}"
+        messages[user_idx]["content"] = [
+            {
+                "type": "text",
+                "text": (
+                    f"{user_text}\n\n"
+                    f"[Appraisal Target Image: {filename} — analyze this image clearly and concisely in character as Great Sage.]"
+                ),
+            },
+            {
+                "type": "image_url",
+                "image_url": {"url": data_url},
+            },
+        ]
+        return True, None
+
+    # 2. PDFs -> extract text via pypdf and truncate safely
+    if mime == "application/pdf" or ext == ".pdf":
+        try:
+            reader = PdfReader(io.BytesIO(raw_bytes))
+            pages_text = []
+            for page in reader.pages:
+                extracted = page.extract_text() or ""
+                if extracted.strip():
+                    pages_text.append(extracted.strip())
+            full_text = "\n\n".join(pages_text).strip()
+        except Exception as exc:
+            print(f"[Great Sage] Appraisal PDF parse error ({type(exc).__name__}): {exc}")
+            return (
+                False,
+                "Notice. Appraisal failed. The PDF document appears corrupted or unreadable.",
+            )
+
+        if not full_text:
+            return (
+                False,
+                "Notice. Appraisal complete. No extractable text was detected in this PDF — it may contain only scanned images.",
+            )
+
+        truncated_note = ""
+        if len(full_text) > MAX_ATTACHMENT_CHARS:
+            full_text = full_text[:MAX_ATTACHMENT_CHARS].rstrip()
+            truncated_note = "\n[...content truncated for analysis...]"
+
+        messages[user_idx]["content"] = (
+            f"{user_text}\n\n"
+            f"--- Appraisal Target PDF: {filename} ---\n"
+            f"{full_text}{truncated_note}\n"
+            f"--- End of PDF ---"
+        )
+        return False, None
+
+    # 3. Code / Text files -> decode UTF-8 and truncate safely
+    is_text_mime = (
+        mime.startswith("text/")
+        or mime in {"application/json", "application/javascript", "application/xml"}
+    )
+    if is_text_mime or ext in TEXT_FILE_EXTENSIONS:
+        try:
+            decoded = raw_bytes.decode("utf-8", errors="replace").strip()
+        except Exception as exc:
+            print(f"[Great Sage] Appraisal text decode error ({type(exc).__name__}): {exc}")
+            return (
+                False,
+                "Notice. Appraisal failed. The text file could not be decoded.",
+            )
+
+        truncated_note = ""
+        if len(decoded) > MAX_ATTACHMENT_CHARS:
+            decoded = decoded[:MAX_ATTACHMENT_CHARS].rstrip()
+            truncated_note = "\n[...content truncated for analysis...]"
+
+        messages[user_idx]["content"] = (
+            f"{user_text}\n\n"
+            f"--- Appraisal Target File: {filename} ---\n"
+            f"{decoded}{truncated_note}\n"
+            f"--- End of File ---"
+        )
+        return False, None
+
+    return (
+        False,
+        f"Notice. Appraisal failed. File format for '{filename}' is not supported. Supported targets: images, PDFs, and code or text files.",
+    )
+
+
 @app.post("/chat")
 async def chat(req: ChatRequest):
     messages = [dict(m) for m in req.messages]
-    query, is_slash_search = extract_search_query(messages)
+    vision_only = False
+
+    if req.attachment:
+        vision_only, appraisal_err = apply_appraisal_attachment(
+            messages, req.attachment
+        )
+        if appraisal_err:
+            return make_assistant_reply(appraisal_err)
+
+    # Skip web search when appraising an attached file/screenshot directly
+    query, is_slash_search = (
+        (None, False) if req.attachment else extract_search_query(messages)
+    )
 
     if query:
         print(f"[Great Sage] Invoking All of Creation (Web Search): {query}")
@@ -172,8 +348,12 @@ async def chat(req: ChatRequest):
             insert_idx = 1 if messages and messages[0].get("role") == "system" else 0
             messages.insert(insert_idx, live_system_msg)
 
+    active_providers = (
+        [p for p in PROVIDERS if p.get("supports_vision")] if vision_only else PROVIDERS
+    )
+
     async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
-        for provider in PROVIDERS:
+        for provider in active_providers:
             api_key = provider["api_key"]
             if not api_key:
                 continue
