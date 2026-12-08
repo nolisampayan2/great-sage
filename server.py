@@ -1,7 +1,8 @@
 import asyncio
 import base64
-from datetime import date
+from datetime import date, datetime
 import io
+import json
 import os
 import re
 from typing import Any
@@ -51,6 +52,22 @@ PROVIDERS = [
 REQUEST_TIMEOUT_SECONDS = 25.0
 SEARCH_TIMEOUT_SECONDS = 8.0
 MAX_ATTACHMENT_CHARS = 12_000
+MAX_ARCHIVE_ENTRIES = 50
+MEMORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory.json")
+AUTO_CAPTURE_PREFIXES = (
+    "i am working on ",
+    "i'm working on ",
+    "im working on ",
+    "i am building ",
+    "i'm building ",
+    "im building ",
+    "my project is ",
+    "my current project is ",
+    "my name is ",
+    "call me ",
+    "my tech stack is ",
+    "i prefer ",
+)
 TEXT_FILE_EXTENSIONS = {
     ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css", ".scss",
     ".json", ".md", ".txt", ".csv", ".yaml", ".yml", ".sql", ".xml",
@@ -307,10 +324,187 @@ def apply_appraisal_attachment(
     )
 
 
+def load_archive() -> list[dict[str, Any]]:
+    """Safely load long-term memory entries from memory.json."""
+    if not os.path.exists(MEMORY_FILE):
+        return []
+    try:
+        with open(MEMORY_FILE, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return []
+        data = json.loads(raw)
+        if not isinstance(data, list):
+            return []
+        return [
+            entry
+            for entry in data
+            if isinstance(entry, dict) and isinstance(entry.get("fact"), str) and entry["fact"].strip()
+        ]
+    except Exception:
+        return []
+
+
+def save_archive(entries: list[dict[str, Any]]) -> None:
+    """Persist long-term memory entries to memory.json."""
+    try:
+        with open(MEMORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(entries, f, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        print(f"[Great Sage] Archive write error ({type(exc).__name__}): {exc}")
+
+
+def add_archive_entry(fact: str) -> tuple[bool, str]:
+    """Add a fact to memory.json (case-insensitive dedupe, capped at 50 entries)."""
+    clean_fact = re.sub(r"\s+", " ", fact).strip()
+    if not clean_fact:
+        return False, ""
+
+    entries = load_archive()
+    lower_fact = clean_fact.lower()
+    if any(e["fact"].strip().lower() == lower_fact for e in entries):
+        return False, clean_fact
+
+    next_id = max((int(e.get("id", 0)) for e in entries), default=0) + 1
+    entries.append(
+        {
+            "id": next_id,
+            "fact": clean_fact,
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+        }
+    )
+    if len(entries) > MAX_ARCHIVE_ENTRIES:
+        entries = entries[-MAX_ARCHIVE_ENTRIES:]
+
+    save_archive(entries)
+    return True, clean_fact
+
+
+def purge_archive_keyword(keyword: str) -> int:
+    """Remove all Archive entries containing keyword (case-insensitive)."""
+    needle = keyword.strip().lower()
+    if not needle:
+        return 0
+    entries = load_archive()
+    kept = [e for e in entries if needle not in e["fact"].lower()]
+    removed = len(entries) - len(kept)
+    if removed > 0:
+        save_archive(kept)
+    return removed
+
+
+def clear_archive() -> None:
+    save_archive([])
+
+
+def handle_archive_command(user_text: str) -> str | None:
+    """Handle direct Archive commands immediately without calling external LLM APIs."""
+    text = user_text.strip()
+    if not text:
+        return None
+
+    lower = text.lower()
+    normalized = lower.rstrip("?!. ")
+
+    # Clear All
+    if normalized in {"/clear-archive", "clear archive", "wipe archive"}:
+        clear_archive()
+        print("[Great Sage] Archive Purged: ALL")
+        return "Notice. All entries in the Archive have been purged."
+
+    # List Memories
+    if normalized in {
+        "/memories",
+        "/archive",
+        "what do you remember",
+        "list memories",
+        "show archive",
+        "check archive",
+    } or any(
+        phrase in normalized
+        for phrase in ("what do you remember", "list memories", "show archive", "check archive")
+    ):
+        entries = load_archive()
+        if not entries:
+            return "Notice. The Archive currently holds no recorded entries."
+        numbered = "\n".join(f"{i}. {e['fact']}" for i, e in enumerate(entries, start=1))
+        return f"Report. The Archive contains the following recorded entries:\n{numbered}"
+
+    # Save Fact (longer prefixes checked before shorter ones; skip questions ending with '?')
+    save_prefixes = (
+        "/remember ",
+        "save to archive: ",
+        "please remember that ",
+        "please remember: ",
+        "please remember ",
+        "remember that ",
+        "remember: ",
+        "remember ",
+        "don't forget that ",
+        "don't forget ",
+        "dont forget that ",
+        "dont forget ",
+    )
+    if not text.endswith("?"):
+        for prefix in save_prefixes:
+            if lower.startswith(prefix):
+                fact = text[len(prefix):].strip()
+                if not fact:
+                    return "Notice. Please specify the information to record in the Archive."
+                added, clean_fact = add_archive_entry(fact)
+                if added:
+                    print(f"[Great Sage] Archive Recorded: {clean_fact}")
+                    return f"Notice. Entry recorded in the Archive: {clean_fact}"
+                return f"Notice. Entry is already recorded in the Archive: {clean_fact}"
+
+    # Forget Fact (check longer prefixes first)
+    forget_prefixes = ("/forget ", "forget about ", "remove from archive ", "forget ")
+    for prefix in forget_prefixes:
+        if lower.startswith(prefix):
+            keyword = text[len(prefix):].strip()
+            if not keyword:
+                return "Notice. Please specify a keyword to purge from the Archive."
+            removed = purge_archive_keyword(keyword)
+            print(f"[Great Sage] Archive Purged: {keyword} ({removed} removed)")
+            if removed == 0:
+                return f"Notice. No Archive entry matching '{keyword}' was found."
+            noun = "entry" if removed == 1 else "entries"
+            return f"Notice. Purged {removed} {noun} matching '{keyword}' from the Archive."
+
+    return None
+
+
+def maybe_auto_capture_fact(user_text: str) -> None:
+    """Quietly store obvious short self-facts stated by the user during normal chat."""
+    text = user_text.strip()
+    if not text or len(text) > 180 or text.endswith("?"):
+        return
+    lower = text.lower()
+    if any(lower.startswith(prefix) for prefix in AUTO_CAPTURE_PREFIXES):
+        added, clean_fact = add_archive_entry(text)
+        if added:
+            print(f"[Great Sage] Archive Auto-Recorded: {clean_fact}")
+
+
+def get_latest_user_text(messages: list[dict[str, Any]]) -> str:
+    for msg in reversed(messages):
+        if msg.get("role") == "user" and isinstance(msg.get("content"), str):
+            return msg["content"].strip()
+    return ""
+
+
 @app.post("/chat")
 async def chat(req: ChatRequest):
     messages = [dict(m) for m in req.messages]
     vision_only = False
+
+    # Direct Archive commands & auto-capture (only when no file attachment is present)
+    if not req.attachment:
+        latest_user_text = get_latest_user_text(messages)
+        archive_reply = handle_archive_command(latest_user_text)
+        if archive_reply is not None:
+            return make_assistant_reply(archive_reply)
+        maybe_auto_capture_fact(latest_user_text)
 
     if req.attachment:
         vision_only, appraisal_err = apply_appraisal_attachment(
@@ -318,6 +512,21 @@ async def chat(req: ChatRequest):
         )
         if appraisal_err:
             return make_assistant_reply(appraisal_err)
+
+    # Inject long-term Archive memory right after the base system prompt across all providers
+    archive_entries = load_archive()
+    if archive_entries:
+        memory_lines = "\n".join(f"- {e['fact']}" for e in archive_entries)
+        archive_system_msg = {
+            "role": "system",
+            "content": (
+                "Great Sage Archive — Recorded Long-Term Memory about the user:\n"
+                f"{memory_lines}\n\n"
+                "Instructions: Keep these recorded facts in mind and apply them naturally when relevant."
+            ),
+        }
+        mem_insert_idx = 1 if messages and messages[0].get("role") == "system" else 0
+        messages.insert(mem_insert_idx, archive_system_msg)
 
     # Skip web search when appraising an attached file/screenshot directly
     query, is_slash_search = (
