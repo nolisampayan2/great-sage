@@ -1,4 +1,5 @@
 import ctypes
+from ctypes import wintypes
 import math
 import os
 import socket
@@ -23,6 +24,7 @@ import server
 HOST = "127.0.0.1"
 PORT = 8000
 APP_URL = f"http://{HOST}:{PORT}/"
+ICON_PATH = os.path.join(BASE_DIR, "great_sage.ico")
 
 HUD_WIDTH = 680
 HUD_HEIGHT = 460
@@ -119,6 +121,71 @@ def create_tray_icon_image() -> Image.Image:
     draw.ellipse((cx - 4, cy - 4, cx + 4, cy + 4), fill=(255, 255, 255, 255))
 
     return img
+
+
+def load_tray_icon_image() -> Image.Image:
+    """Load great_sage.ico for the system tray, falling back to the in-memory emblem."""
+    if os.path.exists(ICON_PATH):
+        try:
+            with Image.open(ICON_PATH) as ico_img:
+                return ico_img.convert("RGBA").copy()
+        except Exception:
+            pass
+    return create_tray_icon_image()
+
+
+def apply_window_icon(window_title: str = "Great Sage") -> None:
+    """Apply great_sage.ico to the native Windows title bar and taskbar via Win32 WM_SETICON."""
+    if not os.path.exists(ICON_PATH):
+        return
+    try:
+        user32 = ctypes.windll.user32
+        IMAGE_ICON = 1
+        LR_LOADFROMFILE = 0x0010
+        WM_SETICON = 0x0080
+        ICON_SMALL = 0
+        ICON_BIG = 1
+
+        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user32.FindWindowW.restype = wintypes.HWND
+        user32.LoadImageW.argtypes = [
+            wintypes.HINSTANCE,
+            wintypes.LPCWSTR,
+            wintypes.UINT,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.UINT,
+        ]
+        user32.LoadImageW.restype = wintypes.HANDLE
+        user32.SendMessageW.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+        ]
+        user32.SendMessageW.restype = ctypes.c_ssize_t
+
+        hwnd = None
+        for _ in range(15):
+            hwnd = user32.FindWindowW(None, window_title)
+            if hwnd:
+                break
+            time.sleep(0.1)
+        if not hwnd:
+            return
+
+        hicon_small = user32.LoadImageW(
+            None, ICON_PATH, IMAGE_ICON, 32, 32, LR_LOADFROMFILE
+        )
+        hicon_big = user32.LoadImageW(
+            None, ICON_PATH, IMAGE_ICON, 64, 64, LR_LOADFROMFILE
+        )
+        if hicon_small:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small)
+        if hicon_big:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big)
+    except Exception:
+        pass
 
 
 def main() -> None:
@@ -248,6 +315,9 @@ def main() -> None:
 
     # Intercept window close button to minimize quietly to system tray
     window.events.closing += on_closing
+    window.events.shown += lambda: threading.Thread(
+        target=apply_window_icon, daemon=True
+    ).start()
 
     # Start system tray icon in background daemon thread
     tray_menu = pystray.Menu(
@@ -265,7 +335,7 @@ def main() -> None:
     )
     tray_icon = pystray.Icon(
         "GreatSage",
-        create_tray_icon_image(),
+        load_tray_icon_image(),
         "Great Sage",
         tray_menu,
     )

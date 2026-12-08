@@ -93,11 +93,24 @@ Executed locally with zero LLM calls when matched.
 
 ---
 
+## Windows Desktop App Mode
+
+Great Sage includes a native Windows desktop mode (`desktop.py` + `GreatSage.bat`) powered by `pywebview`, `pystray`, `pynput`, and `pillow` — **no XAMPP or external web server required**.
+
+- **One-Click Launch (`GreatSage.bat`):** Double-click `GreatSage.bat` (or pin a shortcut to your desktop/taskbar) to launch Great Sage cleanly with no console window, complete with the custom multi-size golden `great_sage.ico` window, taskbar, and tray icon.
+- **Global Summon Hotkey (`Ctrl + Alt + G`):** Press **`Ctrl + Alt + G`** from any app to summon Great Sage as a centered, always-on-top compact floating Magic-Circle HUD (`680×460`). Press **`Ctrl + Alt + G`** again to hide her back to the tray.
+- **`Expand` / `Compact` Toggle:** Click the top-right **Expand** button inside the desktop HUD to switch between the compact floating HUD (`680×460`) and a full workspace window (`1120×760`), or use Windows' native maximize button (`□`).
+- **Background System Tray Mode:** Clicking the window's `X` button hides Great Sage quietly to the Windows system tray while keeping timers and the local backend running. Click the golden tray icon to summon, or right-click → **Quit Great Sage** to exit completely.
+- **Live Screen Appraisal (`appraise my screen` / `/screen`):** Ask *"appraise my screen"*, *"what's on my screen"*, *"look at my screen"*, or `/screen` — Great Sage automatically hides her HUD for `0.4s`, captures an unobstructed screenshot of whatever app is behind her, pops back up, and analyzes it with vision AI (Google AI Studio → OpenRouter).
+
+---
+
 ## Setup & Running Locally
 
 ### Prerequisites
 - **Python 3.10+**
-- **XAMPP (Apache)** or any local static web server to serve `index.html` (opening via `http://localhost/great-sage/` is recommended for microphone and Web Audio permissions).
+- **Desktop Mode:** No web server needed (`server.py` serves `index.html` directly at `http://127.0.0.1:8000/`).
+- **Optional Browser Mode:** XAMPP (Apache) or any local static server if you prefer opening `http://localhost/great-sage/` in Chrome/Edge.
 
 ### Step-by-Step Setup
 1. **Clone the repository:**
@@ -106,30 +119,25 @@ Executed locally with zero LLM calls when matched.
    cd great-sage
    ```
 
-2. **Install Python dependencies:**
+2. **Install Python dependencies** (includes `fastapi`, `uvicorn`, `httpx`, `python-dotenv`, `edge-tts`, `ddgs`, `pypdf`, `psutil`, `pydantic`, `pywebview`, `pillow`, `pystray`, and `pynput`):
    ```bash
    pip install -r requirements.txt
    ```
 
 3. **Configure API keys:**
-   Copy `.env.example` to `.env` and fill in at least one provider key (adding all three enables full automatic fallback + vision appraisal):
+   Copy `.env.example` to `.env` and fill in at least one provider key (adding all three enables full automatic fallback + vision/screen appraisal):
    ```env
    GROQ_API_KEY=your_groq_api_key_here
    GEMINI_API_KEY=your_google_ai_studio_api_key_here
    OPENROUTER_API_KEY=your_openrouter_api_key_here
    ```
 
-4. **Start the local backend server:**
-   ```bash
-   python server.py
-   ```
-   The FastAPI server starts on `http://127.0.0.1:8000`.
-
-5. **Open the interface:**
-   With XAMPP Apache running (or a local static server), open:
-   ```text
-   http://localhost/great-sage/
-   ```
+4. **Launch Great Sage:**
+   - **Windows Desktop App (Recommended):** Double-click `GreatSage.bat` or run:
+     ```bash
+     python desktop.py
+     ```
+   - **Browser Mode:** Run `python server.py` and open `http://127.0.0.1:8000/` (or `http://localhost/great-sage/` via XAMPP).
 
 ---
 
