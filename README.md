@@ -1,6 +1,21 @@
 # Great Sage / Wisdom King Raphael — Windows Desktop AI Assistant
 
-A lightweight, CPU-friendly native Windows desktop AI assistant inspired by *That Time I Got Reincarnated as a Slime (Tensura)*. Built with a dual-persona animated Canvas/SVG HUD, offline wake-word activation, real-time voice resonance, multi-provider LLM fallback, live screen & document appraisal, long-term memory, background watchers, and native Windows OS controls.
+A lightweight, CPU-friendly native Windows desktop AI assistant inspired by *That Time I Got Reincarnated as a Slime (Tensura)*. Features a dual-persona animated Canvas/SVG HUD, offline wake-word activation, real-time voice resonance, multi-provider LLM fallback, live screen & document appraisal, persistent long-term memory, background watchers, and native Windows OS controls.
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="assets/great-sage-hud.png" alt="Great Sage — Default Orbital Form" width="420" /><br />
+        <strong>Great Sage — Default Orbital Form</strong>
+      </td>
+      <td align="center">
+        <img src="assets/raphael-hud.png" alt="Wisdom King Raphael — Evolved Runic Form" width="420" /><br />
+        <strong>Wisdom King Raphael — Evolved Runic Form</strong>
+      </td>
+    </tr>
+  </table>
+</div>
 
 ---
 
@@ -97,7 +112,7 @@ All chat requests route through `server.py` with automatic failover on HTTP `429
 
 ---
 
-## Installation & Local Setup
+## Setup & Auto-Start
 
 1. **Clone the repository:**
    ```bash
@@ -119,8 +134,12 @@ All chat requests route through `server.py` with automatic failover on HTTP `429
    ```
 
 4. **Launch Great Sage:**
-   - **Windows Desktop App (Recommended):** Double-click `GreatSage.bat` (or pin a shortcut to your desktop/taskbar), or run `python desktop.py`.
+   - **Windows Desktop App (Recommended):** Double-click `GreatSage.bat` or run `python desktop.py`.
    - **Optional Browser Mode:** Run `python server.py` and open `http://127.0.0.1:8000/`.
+
+5. **Optional — Auto-Start with Windows:**
+   - Right-click `GreatSage.bat` → **Create shortcut** (optionally set its icon to `great_sage.ico` via **Properties → Change Icon**).
+   - Press `Win + R`, type `shell:startup`, press **Enter**, and move the shortcut into the Startup folder so Great Sage boots silently into the system tray on login (protected by the single-instance mutex).
 
 ---
 
