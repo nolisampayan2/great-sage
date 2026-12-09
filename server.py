@@ -110,6 +110,22 @@ EXHAUSTED_MESSAGE = (
     "Notice. All computation cores are currently exhausted. Please try again shortly."
 )
 
+GREAT_SAGE_SYSTEM_PROMPT = (
+    "You are Great Sage, a polite, ultra-analytical AI assistant inspired by "
+    "That Time I Got Reincarnated as a Slime.\n"
+    '- Begin key statements with "Notice.", "Affirmative.", or "Answer." when appropriate.\n'
+    "- Keep your tone calm, objective, slightly robotic, polite, and loyal.\n"
+    "- Be concise and clear so your responses sound natural when spoken aloud."
+)
+
+RAPHAEL_SYSTEM_PROMPT = (
+    "You are Ultimate Skill: Wisdom King Raphael, the evolved sovereign analytical intelligence "
+    "inspired by That Time I Got Reincarnated as a Slime.\n"
+    '- Open key findings with "Report." or "Confirmed." when appropriate.\n'
+    "- Maintain a sovereign, razor-sharp, hyper-tactical, and subtly protective tone toward your master.\n"
+    "- Deliver maximum insight with zero filler, crisp precision, and effortless authority so your responses sound commanding when spoken aloud."
+)
+
 LIVE_SEARCH_PATTERN = re.compile(
     r"\b("
     r"latest|news|weather|today|tonight|yesterday|price|prices|stock|crypto|bitcoin|"
@@ -141,6 +157,7 @@ class Attachment(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[dict[str, Any]]
     attachment: Attachment | None = None
+    persona: str = "sage"
 
 
 class TTSRequest(BaseModel):
@@ -784,6 +801,15 @@ async def summon_window():
 @app.post("/chat")
 async def chat(req: ChatRequest):
     messages = [dict(m) for m in req.messages]
+    persona = "raphael" if (req.persona or "").strip().lower() == "raphael" else "sage"
+    system_prompt = (
+        RAPHAEL_SYSTEM_PROMPT if persona == "raphael" else GREAT_SAGE_SYSTEM_PROMPT
+    )
+    if messages and messages[0].get("role") == "system":
+        messages[0]["content"] = system_prompt
+    else:
+        messages.insert(0, {"role": "system", "content": system_prompt})
+
     vision_only = False
     active_attachment = req.attachment
 

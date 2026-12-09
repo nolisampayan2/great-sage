@@ -18,9 +18,9 @@
       body {
         background: radial-gradient(
           circle at center,
-          #080912 0%,
-          #020205 55%,
-          #000000 100%
+          #0a1b1e 0%,
+          #050a0c 52%,
+          #020406 100%
         );
         color: #e6f4f1;
         font-family: "Segoe UI", system-ui, sans-serif;
@@ -31,6 +31,15 @@
         justify-content: space-between;
         padding: 20px;
         overflow: hidden;
+        transition: background 0.8s ease;
+      }
+      body[data-persona="raphael"] {
+        background: radial-gradient(
+          circle at center,
+          #160b14 0%,
+          #08060c 52%,
+          #020104 100%
+        );
       }
 
       /* Full-Viewport Mind-Space Background Canvas */
@@ -56,9 +65,9 @@
         z-index: 20;
       }
       .top-bar button {
-        background: rgba(255, 200, 80, 0.08);
-        border: 1px solid rgba(255, 200, 80, 0.3);
-        color: rgba(255, 224, 138, 0.9);
+        background: rgba(103, 232, 249, 0.08);
+        border: 1px solid rgba(103, 232, 249, 0.32);
+        color: rgba(207, 250, 254, 0.92);
         padding: 6px 12px;
         border-radius: 999px;
         cursor: pointer;
@@ -67,12 +76,24 @@
         letter-spacing: 0.4px;
         white-space: nowrap;
         backdrop-filter: blur(6px);
-        transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+        transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
       }
       .top-bar button:hover {
-        background: rgba(255, 200, 80, 0.2);
-        border-color: rgba(255, 200, 80, 0.55);
+        background: rgba(16, 185, 129, 0.2);
+        border-color: rgba(103, 232, 249, 0.65);
+        color: #ffffff;
+        box-shadow: 0 0 12px rgba(103, 232, 249, 0.22);
+      }
+      body[data-persona="raphael"] .top-bar button {
+        background: rgba(245, 200, 76, 0.08);
+        border: 1px solid rgba(245, 200, 76, 0.34);
+        color: rgba(255, 224, 138, 0.92);
+      }
+      body[data-persona="raphael"] .top-bar button:hover {
+        background: rgba(239, 68, 68, 0.18);
+        border-color: rgba(245, 200, 76, 0.68);
         color: #fff3d1;
+        box-shadow: 0 0 14px rgba(239, 68, 68, 0.26);
       }
       @media (max-width: 480px) {
         .top-bar {
@@ -142,7 +163,12 @@
         pointer-events: none;
         transform: translateZ(0);
         filter: drop-shadow(0 0 4px rgba(255, 214, 102, 0.14));
-        will-change: transform, filter;
+        will-change: transform, filter, opacity;
+        opacity: 0;
+        transition: opacity 0.45s ease;
+      }
+      body[data-persona="raphael"] .orb-svg {
+        opacity: 1;
       }
       .orb-canvas-front {
         z-index: 3;
@@ -165,12 +191,26 @@
         font-size: 0.85rem;
         letter-spacing: 2px;
         text-transform: uppercase;
-        color: #ffd875;
-        text-shadow: 0 0 12px rgba(255, 196, 70, 0.45);
+        color: #a5f3fc;
+        text-shadow:
+          0 0 12px rgba(103, 232, 249, 0.55),
+          0 0 24px rgba(16, 185, 129, 0.35);
         margin-top: 68px;
         margin-bottom: 6px;
         text-align: center;
-        transition: margin-top 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        transition: margin-top 0.6s cubic-bezier(0.22, 1, 0.36, 1), color 0.4s ease, text-shadow 0.4s ease;
+      }
+      body[data-persona="raphael"] .status {
+        color: #f5c84c;
+        text-shadow:
+          0 0 12px rgba(245, 200, 76, 0.55),
+          0 0 24px rgba(239, 68, 68, 0.35);
+      }
+      .status.evolving-alert {
+        color: #fca5a5 !important;
+        text-shadow:
+          0 0 14px rgba(239, 68, 68, 0.85),
+          0 0 28px rgba(220, 38, 38, 0.55) !important;
       }
       body.chat-active .status {
         margin-top: 2px;
@@ -318,18 +358,31 @@
           0 0 18px rgba(0, 0, 0, 0.55);
       }
       .sage-keyword {
-        color: #ffd875;
+        color: #67e8f9;
         font-weight: 600;
         letter-spacing: 0.5px;
         text-shadow:
+          0 0 12px rgba(103, 232, 249, 0.65),
+          0 2px 6px rgba(0, 0, 0, 0.92);
+      }
+      body[data-persona="raphael"] .sage-keyword {
+        color: #ffd875;
+        text-shadow:
           0 0 12px rgba(255, 216, 117, 0.65),
+          0 0 20px rgba(239, 68, 68, 0.32),
           0 2px 6px rgba(0, 0, 0, 0.92);
       }
       .sage-highlight {
-        color: #fff6d6;
+        color: #e0f2fe;
         font-weight: 600;
         text-shadow:
-          0 0 10px rgba(255, 224, 138, 0.38),
+          0 0 10px rgba(103, 232, 249, 0.38),
+          0 2px 6px rgba(0, 0, 0, 0.92);
+      }
+      body[data-persona="raphael"] .sage-highlight {
+        color: #fff6d6;
+        text-shadow:
+          0 0 10px rgba(255, 224, 138, 0.42),
           0 2px 6px rgba(0, 0, 0, 0.92);
       }
 
@@ -466,10 +519,10 @@
         align-items: center;
         gap: 6px;
         padding: 5px 6px;
-        background: rgba(5, 16, 24, 0.58);
+        background: rgba(4, 14, 18, 0.62);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(255, 204, 77, 0.25);
+        border: 1px solid rgba(103, 232, 249, 0.3);
         border-radius: 999px;
         transition:
           border-color 0.25s ease,
@@ -477,11 +530,23 @@
           background 0.25s ease;
       }
       .input-bar:focus-within {
-        border-color: rgba(255, 204, 77, 0.62);
-        background: rgba(6, 20, 29, 0.72);
+        border-color: rgba(103, 232, 249, 0.72);
+        background: rgba(5, 18, 24, 0.76);
         box-shadow:
-          0 0 22px rgba(255, 196, 70, 0.22),
-          inset 0 0 12px rgba(255, 204, 77, 0.08);
+          0 0 22px rgba(16, 185, 129, 0.22),
+          inset 0 0 12px rgba(103, 232, 249, 0.1);
+      }
+      body[data-persona="raphael"] .input-bar {
+        background: rgba(12, 8, 16, 0.62);
+        border-color: rgba(245, 200, 76, 0.32);
+      }
+      body[data-persona="raphael"] .input-bar:focus-within {
+        border-color: rgba(245, 200, 76, 0.72);
+        background: rgba(16, 10, 20, 0.76);
+        box-shadow:
+          0 0 22px rgba(239, 68, 68, 0.22),
+          0 0 14px rgba(245, 200, 76, 0.22),
+          inset 0 0 12px rgba(245, 200, 76, 0.08);
       }
       .input-bar input {
         flex: 1;
@@ -746,10 +811,20 @@
     </div>
 
     <script>
-      const SYSTEM_PROMPT = `You are Great Sage (Raphael), an ultra-intelligent, analytical AI assistant inspired by That Time I Got Reincarnated as a Slime.
-- Begin key statements with "Notice.", "Report.", or "Answer." when appropriate.
+      const SYSTEM_PROMPT = `You are Great Sage, a polite, ultra-analytical AI assistant inspired by That Time I Got Reincarnated as a Slime.
+- Begin key statements with "Notice.", "Affirmative.", or "Answer." when appropriate.
 - Keep your tone calm, objective, slightly robotic, and loyal.
 - Be concise and clear so your responses sound great when spoken aloud.`;
+
+      const PERSONA_STORAGE_KEY = "great_sage_persona";
+      let currentPersona =
+        localStorage.getItem(PERSONA_STORAGE_KEY) === "raphael"
+          ? "raphael"
+          : "sage";
+      let isEvolving = false;
+      let evolutionSpinBoost = 0; // Extra spin multiplier during evolution sequence
+      let shockwaveProgress = -1; // -1 = inactive, 0..1 = expanding shockwave flash
+      let shockwaveColor = "gold"; // "gold" (evolve) or "cyan" (revert)
 
       let messages = [{ role: "system", content: SYSTEM_PROMPT }];
       let voiceEnabled = true;
@@ -786,6 +861,163 @@
       const statusEl = document.getElementById("status");
       const userInput = document.getElementById("userInput");
       const fileInput = document.getElementById("fileInput");
+      const personaToggleBtn = document.getElementById("personaToggle");
+
+      function getIdleStatusText() {
+        return currentPersona === "raphael"
+          ? "Report. Wisdom King Raphael Online."
+          : "Notice. Awaiting Input.";
+      }
+
+      function applyPersonaTheme(persona, updateStatus = true) {
+        currentPersona = persona === "raphael" ? "raphael" : "sage";
+        localStorage.setItem(PERSONA_STORAGE_KEY, currentPersona);
+        document.body.dataset.persona = currentPersona;
+        document.title =
+          currentPersona === "raphael"
+            ? "Wisdom King Raphael — Ultimate Skill"
+            : "Great Sage — Unique Skill";
+        if (personaToggleBtn) {
+          personaToggleBtn.textContent =
+            currentPersona === "raphael"
+              ? "Form: Raphael"
+              : "Form: Great Sage";
+        }
+        if (userInput) {
+          userInput.placeholder =
+            currentPersona === "raphael"
+              ? "Command Wisdom King Raphael..."
+              : "Ask Great Sage anything...";
+        }
+        if (updateStatus) {
+          statusEl.classList.remove("evolving-alert");
+          statusEl.textContent = getIdleStatusText();
+        }
+      }
+
+      // Apply persisted persona immediately on load
+      applyPersonaTheme(currentPersona, true);
+
+      function sleepMs(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      async function triggerEvolution(fromUserText = null) {
+        if (isEvolving) return;
+        if (currentPersona === "raphael") {
+          const alreadyMsg =
+            "Confirmed. Ultimate Skill Wisdom King Raphael is already active.";
+          document.body.classList.add("chat-active");
+          if (fromUserText) appendMessage("user", fromUserText);
+          appendMessage("ai", alreadyMsg);
+          if (voiceEnabled) speak(alreadyMsg);
+          return;
+        }
+
+        isEvolving = true;
+        unlockAudioContext();
+        stopCurrentSpeech();
+
+        if (fromUserText) {
+          document.body.classList.add("chat-active");
+          appendMessage("user", fromUserText);
+        }
+
+        orb.classList.add("active");
+
+        // Stage 1 (0.0s - 1.2s): Requesting Evolution -> Failed
+        evolutionSpinBoost = 6.5;
+        statusEl.classList.add("evolving-alert");
+        statusEl.textContent =
+          "REQUESTING EVOLUTION TO ULTIMATE SKILL... FAILED.";
+        await sleepMs(1200);
+
+        // Stage 2 (1.2s - 2.5s): Recalculating -> Sacrificing [Degenerate]
+        evolutionSpinBoost = 13.0;
+        statusEl.textContent =
+          "RECALCULATING... SACRIFICING SKILL [DEGENERATE]...";
+        await sleepMs(1300);
+
+        // Stage 3 (2.5s - 3.5s): Expanding white-gold shockwave flash + morph to Raphael
+        shockwaveColor = "gold";
+        shockwaveProgress = 0;
+        statusEl.classList.remove("evolving-alert");
+        applyPersonaTheme("raphael", false);
+        statusEl.textContent = "CONFIRMED. EVOLUTION SUCCESSFUL.";
+        evolutionSpinBoost = 3.5;
+        await sleepMs(1000);
+
+        evolutionSpinBoost = 0;
+        isEvolving = false;
+
+        const voiceOfWorldLine =
+          "Confirmed. Unique Skill Great Sage has evolved into Ultimate Skill Wisdom King Raphael.";
+        document.body.classList.add("chat-active");
+        messages.push({ role: "assistant", content: voiceOfWorldLine });
+        appendMessage("ai", voiceOfWorldLine);
+
+        if (voiceEnabled) {
+          await speak(voiceOfWorldLine);
+          statusEl.textContent = getIdleStatusText();
+        } else {
+          orb.classList.remove("active");
+          statusEl.textContent = getIdleStatusText();
+        }
+      }
+
+      async function revertToGreatSage(fromUserText = null) {
+        if (isEvolving) return;
+        if (currentPersona === "sage") {
+          const alreadyMsg = "Notice. Unique Skill Great Sage is already active.";
+          document.body.classList.add("chat-active");
+          if (fromUserText) appendMessage("user", fromUserText);
+          appendMessage("ai", alreadyMsg);
+          if (voiceEnabled) speak(alreadyMsg);
+          return;
+        }
+
+        isEvolving = true;
+        unlockAudioContext();
+        stopCurrentSpeech();
+
+        if (fromUserText) {
+          document.body.classList.add("chat-active");
+          appendMessage("user", fromUserText);
+        }
+
+        orb.classList.add("active");
+        evolutionSpinBoost = 5.0;
+        shockwaveColor = "cyan";
+        shockwaveProgress = 0;
+        applyPersonaTheme("sage", false);
+        statusEl.textContent = "NOTICE. GREAT SAGE STANDBY.";
+        await sleepMs(750);
+
+        evolutionSpinBoost = 0;
+        isEvolving = false;
+
+        const revertMsg = "Notice. Great Sage standby.";
+        document.body.classList.add("chat-active");
+        messages.push({ role: "assistant", content: revertMsg });
+        appendMessage("ai", revertMsg);
+
+        if (voiceEnabled) {
+          await speak(revertMsg);
+          statusEl.textContent = "NOTICE. GREAT SAGE STANDBY.";
+        } else {
+          orb.classList.remove("active");
+          statusEl.textContent = "NOTICE. GREAT SAGE STANDBY.";
+        }
+      }
+
+      function handlePersonaButtonClick() {
+        if (isEvolving) return;
+        if (currentPersona === "sage") {
+          triggerEvolution();
+        } else {
+          revertToGreatSage();
+        }
+      }
       const attachmentPreview = document.getElementById("attachmentPreview");
       const dropOverlay = document.getElementById("dropOverlay");
 
@@ -1115,7 +1347,7 @@
         chatBox.innerHTML = "";
         orb.classList.remove("active");
         document.body.classList.remove("chat-active");
-        statusEl.textContent = "Notice. Awaiting Input.";
+        statusEl.textContent = getIdleStatusText();
       }
 
       function toggleVoice() {
@@ -1125,7 +1357,7 @@
         if (!voiceEnabled) {
           stopCurrentSpeech();
           orb.classList.remove("active");
-          statusEl.textContent = "Notice. Awaiting Input.";
+          statusEl.textContent = getIdleStatusText();
         }
       }
 
@@ -1179,13 +1411,13 @@
         // Convert *italic* into emphasis
         html = html.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, "<em>$1</em>");
 
-        // Highlight opening Notice. / Answer. / Report. prefixes in glowing gold
+        // Highlight opening Notice. / Answer. / Report. / Confirmed. / Affirmative. prefixes
         html = html.replace(
-          /(^|\n)(\s*)<strong class="sage-highlight">(Notice[.:]|Answer[.:]|Report[.:])<\/strong>/g,
+          /(^|\n)(\s*)<strong class="sage-highlight">(Notice[.:]|Answer[.:]|Report[.:]|Confirmed[.:]|Affirmative[.:])<\/strong>/g,
           '$1$2<span class="sage-keyword">$3</span>',
         );
         html = html.replace(
-          /(^|\n)(\s*)(<strong class="sage-highlight">)?(Notice[.:]|Answer[.:]|Report[.:])/g,
+          /(^|\n)(\s*)(<strong class="sage-highlight">)?(Notice[.:]|Answer[.:]|Report[.:]|Confirmed[.:]|Affirmative[.:])/g,
           '$1$2$3<span class="sage-keyword">$4</span>',
         );
 
@@ -1216,7 +1448,7 @@
           if (!("speechSynthesis" in window) || token !== speechToken) {
             if (token === speechToken) {
               orb.classList.remove("active");
-              statusEl.textContent = "Notice. Awaiting Input.";
+              statusEl.textContent = getIdleStatusText();
             }
             resolve();
             return;
@@ -1242,7 +1474,7 @@
             }
             if (token === speechToken) {
               orb.classList.remove("active");
-              statusEl.textContent = "Notice. Awaiting Input.";
+              statusEl.textContent = getIdleStatusText();
             }
             resolve();
           };
@@ -1310,7 +1542,7 @@
               if (token === speechToken) {
                 stopVoiceAnalysis();
                 orb.classList.remove("active");
-                statusEl.textContent = "Notice. Awaiting Input.";
+                statusEl.textContent = getIdleStatusText();
               }
               resolve();
             };
@@ -1458,6 +1690,29 @@
         document.body.classList.add("chat-active");
         userInput.value = "";
 
+        // Handle local evolution / revert commands immediately
+        if (!activeAttachment) {
+          const normalizedCmd = text.toLowerCase().replace(/[.!?]+$/g, "").trim();
+          if (
+            normalizedCmd === "evolve" ||
+            normalizedCmd === "/evolve" ||
+            normalizedCmd === "evolve to raphael" ||
+            normalizedCmd === "awaken raphael" ||
+            normalizedCmd === "wisdom king raphael"
+          ) {
+            triggerEvolution(text);
+            return;
+          }
+          if (
+            normalizedCmd === "revert to great sage" ||
+            normalizedCmd === "return to great sage" ||
+            normalizedCmd === "/revert"
+          ) {
+            revertToGreatSage(text);
+            return;
+          }
+        }
+
         // Handle local timer cancellation command immediately
         if (
           !activeAttachment &&
@@ -1474,7 +1729,7 @@
             speak(cancelReply);
           } else {
             orb.classList.remove("active");
-            statusEl.textContent = "Notice. Awaiting Input.";
+            statusEl.textContent = getIdleStatusText();
           }
           return;
         }
@@ -1508,8 +1763,12 @@
 
         try {
           const requestBody = attachmentPayload
-            ? { messages: messages, attachment: attachmentPayload }
-            : { messages: messages };
+            ? {
+                messages: messages,
+                attachment: attachmentPayload,
+                persona: currentPersona,
+              }
+            : { messages: messages, persona: currentPersona };
 
           const res = await fetch(CHAT_ENDPOINT, {
             method: "POST",
@@ -1542,7 +1801,7 @@
             }
           } else {
             orb.classList.remove("active");
-            statusEl.textContent = "Notice. Awaiting Input.";
+            statusEl.textContent = getIdleStatusText();
             if (timerSec > 0) {
               scheduleTimer(timerSec, timerLabel);
             }
@@ -1927,6 +2186,24 @@
             [0.72, "rgba(180, 96, 16, 0.08)"],
             [1, "rgba(60, 24, 0, 0)"],
           ]),
+          crimson: makeGlowSprite(96, [
+            [0, "rgba(255, 138, 128, 0.72)"],
+            [0.36, "rgba(239, 68, 68, 0.38)"],
+            [0.72, "rgba(185, 28, 28, 0.12)"],
+            [1, "rgba(50, 8, 12, 0)"],
+          ]),
+          emerald: makeGlowSprite(96, [
+            [0, "rgba(167, 243, 208, 0.68)"],
+            [0.38, "rgba(16, 185, 129, 0.34)"],
+            [0.72, "rgba(6, 95, 70, 0.1)"],
+            [1, "rgba(2, 24, 22, 0)"],
+          ]),
+          cyan: makeGlowSprite(96, [
+            [0, "rgba(224, 249, 255, 0.74)"],
+            [0.38, "rgba(103, 232, 249, 0.34)"],
+            [0.72, "rgba(14, 116, 144, 0.1)"],
+            [1, "rgba(4, 22, 32, 0)"],
+          ]),
           starlight: makeGlowSprite(96, [
             [0, "rgba(226, 238, 255, 0.52)"],
             [0.38, "rgba(176, 208, 255, 0.2)"],
@@ -1944,12 +2221,39 @@
             [0.35, "rgba(255, 224, 128, 0.68)"],
             [1, "rgba(255, 170, 30, 0)"],
           ]),
+          cyanSpark: makeGlowSprite(32, [
+            [0, "rgba(255, 255, 255, 1)"],
+            [0.35, "rgba(165, 243, 252, 0.72)"],
+            [1, "rgba(16, 185, 129, 0)"],
+          ]),
         };
 
-        // Ambient golden & cosmic starlight aura particles behind the rings
-        const paletteKeys = ["gold", "amber", "starlight", "gold", "amber", "starlight"];
+        // Floating translucent rectangular data windows for Great Sage mode
+        const dataWindows = Array.from({ length: 18 }, (_, i) => ({
+          orbitAngle: (i / 18) * Math.PI * 2 + Math.random() * 0.35,
+          orbitRadiusX: 62 + Math.random() * 68,
+          orbitRadiusY: 42 + Math.random() * 64,
+          tilt: (Math.random() - 0.5) * 1.1,
+          speed: (i % 2 === 0 ? 1 : -1) * (0.28 + Math.random() * 0.42),
+          width: 14 + Math.random() * 18,
+          height: 9 + Math.random() * 11,
+          phase: Math.random() * Math.PI * 2,
+          filled: i % 3 === 0,
+        }));
+
+        // 3D tilted gyroscope ring definitions for Great Sage mode
+        const gyroRings = [
+          { rx: 102, ry: 44, baseTilt: -0.45, spinSpeed: 0.75, tiltFreq: 0.55, width: 7.5, alpha: 0.92 },
+          { rx: 106, ry: 52, baseTilt: 0.58, spinSpeed: -0.92, tiltFreq: 0.7, width: 6.5, alpha: 0.88 },
+          { rx: 94, ry: 34, baseTilt: 1.38, spinSpeed: 1.18, tiltFreq: 0.45, width: 4.2, alpha: 0.72 },
+        ];
+
+        // Ambient aura particles behind the rings (persona-aware tinting)
+        const raphaelKeys = ["gold", "amber", "crimson", "gold", "crimson", "starlight"];
+        const sageKeys = ["emerald", "cyan", "starlight", "emerald", "cyan", "emerald"];
         const bokehParticles = Array.from({ length: 30 }, (_, i) => ({
-          sprite: SPRITES[paletteKeys[i % paletteKeys.length]],
+          raphaelSprite: SPRITES[raphaelKeys[i % raphaelKeys.length]],
+          sageSprite: SPRITES[sageKeys[i % sageKeys.length]],
           angle: (i / 30) * Math.PI * 2 + Math.random() * 0.4,
           dist: 56 + Math.random() * 76,
           size: 28 + Math.random() * 48,
@@ -2025,9 +2329,12 @@
           const reduced = reducedMotionQuery.matches;
           const motionScale = reduced ? 0.08 : 1;
           const vLevel = reduced ? voiceLevel * 0.35 : voiceLevel;
+          const isRaphael = currentPersona === "raphael";
 
-          // Smooth speed multiplier (idle 1x -> active ~4.2x + voice resonance boost)
-          const speedMult = (1 + activity * 3.2 + vLevel * 1.45) * motionScale;
+          // Smooth speed multiplier (idle 1x -> active ~4.2x + voice resonance + evolution overdrive)
+          const speedMult =
+            (1 + activity * 3.2 + vLevel * 1.45 + evolutionSpinBoost) *
+            motionScale;
 
           angleRunes = (angleRunes + 11 * speedMult * dt) % 360;
           angleOuter = (angleOuter - 7.5 * speedMult * dt) % 360;
@@ -2035,13 +2342,13 @@
           angleBeams = (angleBeams + 0.14 * speedMult * dt) % (Math.PI * 2);
 
           // Core pulse accelerates smoothly with activity and resonates (+0% to +12%) with voice
-          const pulseFreq = (1.6 + activity * 5.2) * (reduced ? 0.25 : 1);
+          const pulseFreq = (1.6 + activity * 5.2 + evolutionSpinBoost * 0.6) * (reduced ? 0.25 : 1);
           pulsePhase += dt * pulseFreq;
           const pulseWave = Math.sin(pulsePhase);
           const baseCoreScale = 1 + pulseWave * (0.025 + activity * 0.05);
           const coreScale = baseCoreScale * (1 + vLevel * 0.12);
 
-          // Apply GPU transforms to SVG layers
+          // Apply GPU transforms to Raphael SVG layers
           ringOuterEl.style.transform = `rotate(${angleOuter.toFixed(3)}deg)`;
           ringRunesEl.style.transform = `rotate(${angleRunes.toFixed(3)}deg)`;
           ringInnerEl.style.transform = `rotate(${angleInner.toFixed(3)}deg)`;
@@ -2058,7 +2365,11 @@
           if (orbSvgEl) {
             const glowBlur = (4 + vLevel * 20).toFixed(1);
             const glowAlpha = (0.14 + vLevel * 0.68).toFixed(3);
-            const nextFilter = `drop-shadow(0 0 ${glowBlur}px rgba(255, 214, 102, ${glowAlpha}))`;
+            const glowRgb =
+              isRaphael && (activity > 0.35 || vLevel > 0.15)
+                ? "245, 168, 76"
+                : "255, 214, 102";
+            const nextFilter = `drop-shadow(0 0 ${glowBlur}px rgba(${glowRgb}, ${glowAlpha}))`;
             if (nextFilter !== lastOrbSvgFilter) {
               orbSvgEl.style.filter = nextFilter;
               lastOrbSvgFilter = nextFilter;
@@ -2070,16 +2381,25 @@
           const scale = logicalSize / 340;
           const timeSec = now * 0.001;
 
-          // --- LAYER 1: BACK CANVAS (Warm Gold & Faint Cosmic Starlight Aura) ---
+          // --- LAYER 1: BACK CANVAS (Persona-Specific Nebula & Overdrive Aura) ---
           backCtx.clearRect(0, 0, logicalSize, logicalSize);
 
-          // Soft ambient circular aura backdrop (pure warm gold + subtle cosmic starlight)
-          const auraRadius = (150 + activity * 14 + vLevel * 22) * scale;
+          const auraRadius = (154 + activity * 16 + vLevel * 24) * scale;
           const auraGrad = backCtx.createRadialGradient(cx, cy, 12 * scale, cx, cy, auraRadius);
-          auraGrad.addColorStop(0, `rgba(255, 206, 86, ${Math.min(0.68, 0.24 + activity * 0.14 + vLevel * 0.24).toFixed(3)})`);
-          auraGrad.addColorStop(0.45, `rgba(218, 146, 36, ${Math.min(0.42, 0.12 + activity * 0.08 + vLevel * 0.14).toFixed(3)})`);
-          auraGrad.addColorStop(0.76, `rgba(148, 178, 232, ${(0.06 + activity * 0.05 + vLevel * 0.05).toFixed(3)})`);
-          auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          if (isRaphael) {
+            // Warm gold + crimson-gold overdrive glow when thinking/speaking
+            const crimsonBoost = Math.min(0.45, activity * 0.22 + vLevel * 0.26);
+            auraGrad.addColorStop(0, `rgba(245, 200, 76, ${Math.min(0.72, 0.26 + activity * 0.14 + vLevel * 0.24).toFixed(3)})`);
+            auraGrad.addColorStop(0.42, `rgba(239, 68, 68, ${(0.08 + crimsonBoost).toFixed(3)})`);
+            auraGrad.addColorStop(0.74, `rgba(220, 38, 38, ${(0.04 + crimsonBoost * 0.55).toFixed(3)})`);
+            auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          } else {
+            // Great Sage: emerald-teal (#10b981) + ice-cyan (#67e8f9) nebula glow
+            auraGrad.addColorStop(0, `rgba(236, 254, 255, ${Math.min(0.65, 0.22 + activity * 0.14 + vLevel * 0.24).toFixed(3)})`);
+            auraGrad.addColorStop(0.38, `rgba(16, 185, 129, ${Math.min(0.48, 0.18 + activity * 0.12 + vLevel * 0.16).toFixed(3)})`);
+            auraGrad.addColorStop(0.74, `rgba(103, 232, 249, ${(0.09 + activity * 0.08 + vLevel * 0.08).toFixed(3)})`);
+            auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          }
           backCtx.fillStyle = auraGrad;
           backCtx.fillRect(0, 0, logicalSize, logicalSize);
 
@@ -2087,7 +2407,7 @@
           backCtx.globalCompositeOperation = "lighter";
           for (let i = 0; i < bokehParticles.length; i++) {
             const p = bokehParticles[i];
-            p.angle += p.speed * (1 + activity * 2.4 + vLevel * 1.1) * motionScale * dt;
+            p.angle += p.speed * (1 + activity * 2.4 + vLevel * 1.1 + evolutionSpinBoost * 0.4) * motionScale * dt;
             const r =
               (p.dist + Math.sin(timeSec * p.wobbleFreq + p.phase) * p.wobbleAmp) * scale;
             const px = cx + Math.cos(p.angle) * r;
@@ -2098,79 +2418,218 @@
               (0.75 + 0.25 * Math.sin(timeSec * 1.3 + p.phase)) *
               (1 + activity * 0.4 + vLevel * 0.55);
             backCtx.globalAlpha = Math.min(0.92, alpha);
-            backCtx.drawImage(p.sprite, px - s / 2, py - s / 2, s, s);
+            const sprite = isRaphael ? p.raphaelSprite : p.sageSprite;
+            backCtx.drawImage(sprite, px - s / 2, py - s / 2, s, s);
           }
           backCtx.restore();
 
-          // --- LAYER 3: FRONT CANVAS (Radiating Light Beams, Core Starburst & Motes) ---
+          // --- LAYER 3: FRONT CANVAS ---
           frontCtx.clearRect(0, 0, logicalSize, logicalSize);
           frontCtx.save();
           frontCtx.globalCompositeOperation = "lighter";
 
-          // 1. Radiating Golden-White Light Beams
-          const maxRayLen = (152 + activity * 20 + vLevel * 26) * scale;
-          const intensityBoost = 0.58 + activity * 0.55 + vLevel * 0.55;
+          if (!isRaphael) {
+            // === GREAT SAGE MODE: 3D Gyroscope Orbital Rings, Data Windows & White Light Streaks ===
 
-          for (let i = 0; i < beams.length; i++) {
-            const b = beams[i];
-            const theta = b.angle + angleBeams * (b.isSharp ? 1 : -0.6);
-            const shimmer = 0.55 + 0.45 * Math.sin(timeSec * b.pulseFreq * (1 + activity * 1.4) + b.phase);
-            const rayLen = maxRayLen * b.lengthFactor * (0.85 + shimmer * 0.22 + activity * 0.14);
-            const cos = Math.cos(theta);
-            const sin = Math.sin(theta);
+            // 1. Sharp radiating white / ice-cyan light-streak lines
+            const maxRayLen = (158 + activity * 22 + vLevel * 28) * scale;
+            const intensityBoost = 0.62 + activity * 0.5 + vLevel * 0.55;
+            for (let i = 0; i < beams.length; i++) {
+              const b = beams[i];
+              const theta = b.angle + angleBeams * (b.isSharp ? 0.9 : -0.5);
+              const shimmer = 0.55 + 0.45 * Math.sin(timeSec * b.pulseFreq * (1 + activity * 1.4) + b.phase);
+              const rayLen = maxRayLen * b.lengthFactor * (0.85 + shimmer * 0.22 + activity * 0.14);
+              const x2 = cx + Math.cos(theta) * rayLen;
+              const y2 = cy + Math.sin(theta) * rayLen;
+              const peakAlpha = Math.min(1, (b.isMajor ? 0.9 : b.isSharp ? 0.66 : 0.22) * shimmer * intensityBoost);
 
-            const x2 = cx + cos * rayLen;
-            const y2 = cy + sin * rayLen;
+              const grad = frontCtx.createLinearGradient(cx, cy, x2, y2);
+              grad.addColorStop(0, `rgba(255, 255, 255, ${peakAlpha.toFixed(3)})`);
+              grad.addColorStop(0.32, `rgba(165, 243, 252, ${(peakAlpha * 0.72).toFixed(3)})`);
+              grad.addColorStop(0.7, `rgba(16, 185, 129, ${(peakAlpha * 0.24).toFixed(3)})`);
+              grad.addColorStop(1, "rgba(16, 185, 129, 0)");
 
-            const grad = frontCtx.createLinearGradient(cx, cy, x2, y2);
-            const peakAlpha = Math.min(1, (b.isMajor ? 0.85 : b.isSharp ? 0.62 : 0.24) * shimmer * intensityBoost);
-            grad.addColorStop(0, `rgba(255, 255, 245, ${peakAlpha.toFixed(3)})`);
-            grad.addColorStop(0.28, `rgba(255, 232, 138, ${(peakAlpha * 0.72).toFixed(3)})`);
-            grad.addColorStop(0.68, `rgba(255, 182, 48, ${(peakAlpha * 0.22).toFixed(3)})`);
-            grad.addColorStop(1, "rgba(255, 160, 20, 0)");
-
-            if (b.isSharp) {
               frontCtx.strokeStyle = grad;
-              frontCtx.lineWidth = b.width * (1 + activity * 0.35) * scale;
+              frontCtx.lineWidth = (b.isMajor ? 2.1 : 1.05) * (1 + activity * 0.3) * scale;
               frontCtx.beginPath();
               frontCtx.moveTo(cx, cy);
               frontCtx.lineTo(x2, y2);
               frontCtx.stroke();
-            } else {
-              // Soft volumetric light cone
-              const spread = (0.045 + activity * 0.015);
-              frontCtx.fillStyle = grad;
-              frontCtx.beginPath();
-              frontCtx.moveTo(cx, cy);
-              frontCtx.lineTo(
-                cx + Math.cos(theta - spread) * rayLen,
-                cy + Math.sin(theta - spread) * rayLen,
-              );
-              frontCtx.lineTo(
-                cx + Math.cos(theta + spread) * rayLen,
-                cy + Math.sin(theta + spread) * rayLen,
-              );
-              frontCtx.closePath();
-              frontCtx.fill();
             }
+
+            // 2. Floating translucent rectangular data windows drifting in 3D orbits
+            for (let i = 0; i < dataWindows.length; i++) {
+              const dw = dataWindows[i];
+              dw.orbitAngle += dw.speed * speedMult * 0.55 * dt;
+              const ox = Math.cos(dw.orbitAngle) * dw.orbitRadiusX * scale;
+              const oy = Math.sin(dw.orbitAngle) * dw.orbitRadiusY * scale;
+              const cosT = Math.cos(dw.tilt);
+              const sinT = Math.sin(dw.tilt);
+              const wx = cx + ox * cosT - oy * sinT;
+              const wy = cy + ox * sinT + oy * cosT;
+              const depth = 0.65 + 0.35 * Math.sin(dw.orbitAngle + dw.phase);
+              const w = dw.width * depth * (1 + vLevel * 0.12) * scale;
+              const h = dw.height * depth * (1 + vLevel * 0.12) * scale;
+              const alpha = Math.min(0.88, (0.28 + 0.38 * depth + activity * 0.18 + vLevel * 0.2));
+
+              frontCtx.save();
+              frontCtx.translate(wx, wy);
+              frontCtx.rotate(dw.tilt * 0.35 + Math.sin(timeSec + dw.phase) * 0.08);
+              frontCtx.fillStyle = dw.filled
+                ? `rgba(224, 249, 255, ${(alpha * 0.34).toFixed(3)})`
+                : `rgba(103, 232, 249, ${(alpha * 0.14).toFixed(3)})`;
+              frontCtx.strokeStyle = `rgba(240, 253, 255, ${alpha.toFixed(3)})`;
+              frontCtx.lineWidth = 1.0 * scale;
+              frontCtx.fillRect(-w / 2, -h / 2, w, h);
+              frontCtx.strokeRect(-w / 2, -h / 2, w, h);
+
+              // Subtle holographic data lines inside larger windows
+              if (w > 16 * scale) {
+                frontCtx.strokeStyle = `rgba(167, 243, 208, ${(alpha * 0.65).toFixed(3)})`;
+                frontCtx.lineWidth = 0.7 * scale;
+                frontCtx.beginPath();
+                frontCtx.moveTo(-w * 0.34, -h * 0.12);
+                frontCtx.lineTo(w * 0.3, -h * 0.12);
+                frontCtx.moveTo(-w * 0.34, h * 0.16);
+                frontCtx.lineTo(w * 0.15, h * 0.16);
+                frontCtx.stroke();
+              }
+              frontCtx.restore();
+            }
+
+            // 3. Intersecting 3D white / ice-cyan tilted gyroscope orbital rings
+            const gyroScale = (1 + vLevel * 0.08) * scale;
+            for (let i = 0; i < gyroRings.length; i++) {
+              const gr = gyroRings[i];
+              const rot = gr.baseTilt + angleBeams * gr.spinSpeed * 1.8;
+              const squeeze = 0.55 + 0.45 * Math.abs(Math.cos(timeSec * gr.tiltFreq * (1 + activity * 0.9) + i * 1.4));
+              const rx = gr.rx * gyroScale;
+              const ry = Math.max(16 * scale, gr.ry * squeeze * gyroScale);
+
+              frontCtx.save();
+              frontCtx.translate(cx, cy);
+              frontCtx.rotate(rot);
+
+              // Soft ice-cyan outer glow pass
+              frontCtx.strokeStyle = `rgba(103, 232, 249, ${(gr.alpha * (0.4 + activity * 0.25 + vLevel * 0.3)).toFixed(3)})`;
+              frontCtx.lineWidth = (gr.width + 5) * scale;
+              frontCtx.beginPath();
+              frontCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+              frontCtx.stroke();
+
+              // Crisp luminous white-cyan orbital ring core
+              frontCtx.strokeStyle = `rgba(248, 254, 255, ${Math.min(1, gr.alpha + vLevel * 0.2).toFixed(3)})`;
+              frontCtx.lineWidth = gr.width * scale;
+              frontCtx.beginPath();
+              frontCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+              frontCtx.stroke();
+              frontCtx.restore();
+            }
+
+            // 4. Inner rotating white hexagonal frame around core (matches anime reference)
+            frontCtx.save();
+            frontCtx.translate(cx, cy);
+            frontCtx.rotate(-angleRunes * (Math.PI / 180) * 0.8);
+            const hexR = 60 * coreScale * scale;
+            frontCtx.beginPath();
+            for (let i = 0; i < 6; i++) {
+              const a = (i * Math.PI) / 3;
+              const hx = Math.cos(a) * hexR;
+              const hy = Math.sin(a) * hexR;
+              if (i === 0) frontCtx.moveTo(hx, hy);
+              else frontCtx.lineTo(hx, hy);
+            }
+            frontCtx.closePath();
+            frontCtx.strokeStyle = `rgba(236, 254, 255, ${(0.72 + activity * 0.2 + vLevel * 0.2).toFixed(3)})`;
+            frontCtx.lineWidth = 2.6 * scale;
+            frontCtx.stroke();
+            frontCtx.restore();
+
+            // 5. Bright white-emerald incandescent core
+            const sageCoreR = (48 + pulseWave * 5 + activity * 14 + vLevel * 28) * scale;
+            const sageCoreGrad = frontCtx.createRadialGradient(cx, cy, 0, cx, cy, sageCoreR);
+            sageCoreGrad.addColorStop(0, "rgba(255, 255, 255, 1)");
+            sageCoreGrad.addColorStop(0.32, `rgba(236, 254, 255, ${Math.min(1, 0.88 + vLevel * 0.12).toFixed(3)})`);
+            sageCoreGrad.addColorStop(0.64, `rgba(16, 185, 129, ${Math.min(0.85, 0.36 + activity * 0.22 + vLevel * 0.3).toFixed(3)})`);
+            sageCoreGrad.addColorStop(1, "rgba(16, 185, 129, 0)");
+            frontCtx.fillStyle = sageCoreGrad;
+            frontCtx.beginPath();
+            frontCtx.arc(cx, cy, sageCoreR, 0, Math.PI * 2);
+            frontCtx.fill();
+          } else {
+            // === WISDOM KING RAPHAEL MODE: Golden-White & Crimson-Amber Radiating Beams + Core Flare ===
+
+            // 1. Radiating Golden-White & Crimson-Gold Light Beams
+            const maxRayLen = (152 + activity * 20 + vLevel * 26) * scale;
+            const intensityBoost = 0.58 + activity * 0.55 + vLevel * 0.55;
+
+            for (let i = 0; i < beams.length; i++) {
+              const b = beams[i];
+              const theta = b.angle + angleBeams * (b.isSharp ? 1 : -0.6);
+              const shimmer = 0.55 + 0.45 * Math.sin(timeSec * b.pulseFreq * (1 + activity * 1.4) + b.phase);
+              const rayLen = maxRayLen * b.lengthFactor * (0.85 + shimmer * 0.22 + activity * 0.14);
+              const cos = Math.cos(theta);
+              const sin = Math.sin(theta);
+
+              const x2 = cx + cos * rayLen;
+              const y2 = cy + sin * rayLen;
+
+              const grad = frontCtx.createLinearGradient(cx, cy, x2, y2);
+              const peakAlpha = Math.min(1, (b.isMajor ? 0.85 : b.isSharp ? 0.62 : 0.24) * shimmer * intensityBoost);
+              const isCrimsonRay = !b.isSharp && (activity > 0.2 || vLevel > 0.1);
+              grad.addColorStop(0, `rgba(255, 255, 245, ${peakAlpha.toFixed(3)})`);
+              grad.addColorStop(0.28, `rgba(255, 232, 138, ${(peakAlpha * 0.72).toFixed(3)})`);
+              grad.addColorStop(
+                0.68,
+                isCrimsonRay
+                  ? `rgba(239, 68, 68, ${(peakAlpha * 0.34).toFixed(3)})`
+                  : `rgba(255, 182, 48, ${(peakAlpha * 0.22).toFixed(3)})`,
+              );
+              grad.addColorStop(1, "rgba(220, 38, 38, 0)");
+
+              if (b.isSharp) {
+                frontCtx.strokeStyle = grad;
+                frontCtx.lineWidth = b.width * (1 + activity * 0.35) * scale;
+                frontCtx.beginPath();
+                frontCtx.moveTo(cx, cy);
+                frontCtx.lineTo(x2, y2);
+                frontCtx.stroke();
+              } else {
+                const spread = 0.045 + activity * 0.015;
+                frontCtx.fillStyle = grad;
+                frontCtx.beginPath();
+                frontCtx.moveTo(cx, cy);
+                frontCtx.lineTo(
+                  cx + Math.cos(theta - spread) * rayLen,
+                  cy + Math.sin(theta - spread) * rayLen,
+                );
+                frontCtx.lineTo(
+                  cx + Math.cos(theta + spread) * rayLen,
+                  cy + Math.sin(theta + spread) * rayLen,
+                );
+                frontCtx.closePath();
+                frontCtx.fill();
+              }
+            }
+
+            // 2. Incandescent Core Starburst Flare (with crimson-amber overdrive rim)
+            const coreGlowR = (46 + pulseWave * 5 + activity * 14 + vLevel * 28) * scale;
+            const coreGrad = frontCtx.createRadialGradient(cx, cy, 0, cx, cy, coreGlowR);
+            coreGrad.addColorStop(0, "rgba(255, 255, 252, 0.99)");
+            coreGrad.addColorStop(0.28, `rgba(255, 244, 182, ${Math.min(1, 0.8 + activity * 0.14 + vLevel * 0.2).toFixed(3)})`);
+            coreGrad.addColorStop(0.6, `rgba(245, 158, 48, ${Math.min(0.85, 0.34 + activity * 0.2 + vLevel * 0.32).toFixed(3)})`);
+            coreGrad.addColorStop(0.84, `rgba(239, 68, 68, ${Math.min(0.55, activity * 0.22 + vLevel * 0.25).toFixed(3)})`);
+            coreGrad.addColorStop(1, "rgba(220, 38, 38, 0)");
+            frontCtx.fillStyle = coreGrad;
+            frontCtx.beginPath();
+            frontCtx.arc(cx, cy, coreGlowR, 0, Math.PI * 2);
+            frontCtx.fill();
           }
 
-          // 2. Incandescent Core Starburst Flare
-          const coreGlowR = (46 + pulseWave * 5 + activity * 14 + vLevel * 28) * scale;
-          const coreGrad = frontCtx.createRadialGradient(cx, cy, 0, cx, cy, coreGlowR);
-          coreGrad.addColorStop(0, "rgba(255, 255, 252, 0.99)");
-          coreGrad.addColorStop(0.28, `rgba(255, 244, 182, ${Math.min(1, 0.8 + activity * 0.14 + vLevel * 0.2).toFixed(3)})`);
-          coreGrad.addColorStop(0.6, `rgba(255, 188, 52, ${Math.min(0.85, 0.34 + activity * 0.2 + vLevel * 0.32).toFixed(3)})`);
-          coreGrad.addColorStop(1, "rgba(255, 148, 12, 0)");
-          frontCtx.fillStyle = coreGrad;
-          frontCtx.beginPath();
-          frontCtx.arc(cx, cy, coreGlowR, 0, Math.PI * 2);
-          frontCtx.fill();
-
-          // 3. Floating Luminous Arcane Motes
+          // Floating Luminous Arcane Motes (both personas)
           for (let i = 0; i < motes.length; i++) {
             const m = motes[i];
-            m.dist += m.speedR * (1 + activity * 2.5) * motionScale * dt;
+            m.dist += m.speedR * (1 + activity * 2.5 + evolutionSpinBoost * 0.4) * motionScale * dt;
             m.angle += m.speedA * (1 + activity * 1.8) * motionScale * dt;
             if (m.dist > 152) {
               m.dist = 12 + Math.random() * 24;
@@ -2183,7 +2642,49 @@
             const twinkle = 0.55 + 0.45 * Math.sin(timeSec * 3.5 + m.phase);
             const ms = m.size * (1 + activity * 0.3) * scale;
             frontCtx.globalAlpha = Math.min(1, lifeFade * twinkle * (0.72 + activity * 0.35));
-            frontCtx.drawImage(SPRITES[m.tint], mx - ms / 2, my - ms / 2, ms, ms);
+            const moteSprite = isRaphael
+              ? SPRITES[m.tint]
+              : SPRITES[m.tint === "spark" ? "cyanSpark" : "starlight"];
+            frontCtx.drawImage(moteSprite, mx - ms / 2, my - ms / 2, ms, ms);
+          }
+
+          // Expanding Evolution / Revert Shockwave Flash
+          if (shockwaveProgress >= 0) {
+            shockwaveProgress += dt * 1.45;
+            if (shockwaveProgress >= 1) {
+              shockwaveProgress = -1;
+            } else {
+              const ease = 1 - Math.pow(1 - shockwaveProgress, 3);
+              const waveAlpha = Math.sin(shockwaveProgress * Math.PI);
+              const waveR = (18 + ease * 155) * scale;
+
+              // Full-orb bright flash
+              const flashGrad = frontCtx.createRadialGradient(cx, cy, 0, cx, cy, waveR);
+              if (shockwaveColor === "gold") {
+                flashGrad.addColorStop(0, `rgba(255, 255, 255, ${(waveAlpha * 0.95).toFixed(3)})`);
+                flashGrad.addColorStop(0.45, `rgba(245, 200, 76, ${(waveAlpha * 0.65).toFixed(3)})`);
+                flashGrad.addColorStop(0.78, `rgba(239, 68, 68, ${(waveAlpha * 0.3).toFixed(3)})`);
+                flashGrad.addColorStop(1, "rgba(255, 200, 76, 0)");
+              } else {
+                flashGrad.addColorStop(0, `rgba(255, 255, 255, ${(waveAlpha * 0.85).toFixed(3)})`);
+                flashGrad.addColorStop(0.5, `rgba(103, 232, 249, ${(waveAlpha * 0.55).toFixed(3)})`);
+                flashGrad.addColorStop(1, "rgba(16, 185, 129, 0)");
+              }
+              frontCtx.fillStyle = flashGrad;
+              frontCtx.beginPath();
+              frontCtx.arc(cx, cy, waveR, 0, Math.PI * 2);
+              frontCtx.fill();
+
+              // Crisp expanding shockwave ring
+              frontCtx.strokeStyle =
+                shockwaveColor === "gold"
+                  ? `rgba(255, 248, 214, ${(waveAlpha * 0.95).toFixed(3)})`
+                  : `rgba(207, 250, 254, ${(waveAlpha * 0.92).toFixed(3)})`;
+              frontCtx.lineWidth = (4.5 * (1 - shockwaveProgress) + 1) * scale;
+              frontCtx.beginPath();
+              frontCtx.arc(cx, cy, waveR, 0, Math.PI * 2);
+              frontCtx.stroke();
+            }
           }
 
           frontCtx.restore();
@@ -2335,6 +2836,12 @@
         const GLYPH_PALE_GOLD = GLYPH_DRAWERS.map((d) =>
           makeGlyphSprite(d, "rgba(255, 228, 163, 0.85)", "rgba(255, 200, 92, 0.24)"),
         );
+        const GLYPH_CYAN = GLYPH_DRAWERS.map((d) =>
+          makeGlyphSprite(d, "rgba(103, 232, 249, 0.92)", "rgba(16, 185, 129, 0.34)"),
+        );
+        const GLYPH_EMERALD = GLYPH_DRAWERS.map((d) =>
+          makeGlyphSprite(d, "rgba(167, 243, 208, 0.86)", "rgba(16, 185, 129, 0.24)"),
+        );
 
         let vw = 0;
         let vh = 0;
@@ -2465,9 +2972,12 @@
           const pad = vw < 520 ? 10 : 16;
           const arm = vw < 520 ? 18 : 28;
           const baseAlpha = 0.14 + activity * 0.14;
+          const isRaphael = currentPersona === "raphael";
+          const mainRgb = isRaphael ? "245, 200, 76" : "103, 232, 249";
+          const accentRgb = isRaphael ? "239, 68, 68" : "16, 185, 129";
 
           ctx.save();
-          ctx.strokeStyle = `rgba(255, 210, 110, ${baseAlpha.toFixed(3)})`;
+          ctx.strokeStyle = `rgba(${mainRgb}, ${baseAlpha.toFixed(3)})`;
           ctx.lineWidth = 1;
 
           // 4 subtle corner brackets
@@ -2487,8 +2997,8 @@
           }
           ctx.stroke();
 
-          // Very faint inner corner accent hairlines (soft pale gold)
-          ctx.strokeStyle = `rgba(255, 228, 163, ${(baseAlpha * 0.48).toFixed(3)})`;
+          // Very faint inner corner accent hairlines
+          ctx.strokeStyle = `rgba(${accentRgb}, ${(baseAlpha * 0.62).toFixed(3)})`;
           ctx.beginPath();
           const innerPad = pad + 6;
           const innerArm = Math.round(arm * 0.42);
@@ -2511,10 +3021,10 @@
             const lineXLeft = 64.5;
             const lineXRight = Math.round(vw - 64) + 0.5;
             const vGrad = ctx.createLinearGradient(0, pad + 32, 0, vh - pad - 32);
-            vGrad.addColorStop(0, "rgba(255, 210, 110, 0)");
-            vGrad.addColorStop(0.2, `rgba(255, 210, 110, ${(0.07 + activity * 0.08).toFixed(3)})`);
-            vGrad.addColorStop(0.8, `rgba(255, 210, 110, ${(0.07 + activity * 0.08).toFixed(3)})`);
-            vGrad.addColorStop(1, "rgba(255, 210, 110, 0)");
+            vGrad.addColorStop(0, `rgba(${mainRgb}, 0)`);
+            vGrad.addColorStop(0.2, `rgba(${mainRgb}, ${(0.07 + activity * 0.08).toFixed(3)})`);
+            vGrad.addColorStop(0.8, `rgba(${mainRgb}, ${(0.07 + activity * 0.08).toFixed(3)})`);
+            vGrad.addColorStop(1, `rgba(${mainRgb}, 0)`);
             ctx.strokeStyle = vGrad;
             ctx.beginPath();
             ctx.moveTo(lineXLeft, pad + 32);
@@ -2668,7 +3178,15 @@
                 if (edgeFade <= 0.01) continue;
 
                 const glyphId = Math.abs((row - indexShift) * 7 + s.seed);
-                const sprite = s.palette[glyphId % s.palette.length];
+                const activePalette =
+                  currentPersona === "raphael"
+                    ? s.tier === 1
+                      ? GLYPH_GOLD
+                      : GLYPH_PALE_GOLD
+                    : s.tier === 1
+                      ? GLYPH_CYAN
+                      : GLYPH_EMERALD;
+                const sprite = activePalette[glyphId % activePalette.length];
                 const shimmer =
                   0.8 + 0.2 * Math.sin(timeSec * 1.6 + glyphId * 0.9);
                 const alpha =
