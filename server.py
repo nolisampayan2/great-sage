@@ -1629,7 +1629,6 @@ def _capture_screen_jpeg_b64() -> str:
 
 @app.get("/", include_in_schema=False)
 @app.get("/index.html", include_in_schema=False)
-@app.get("/server.py", include_in_schema=False)
 async def serve_index():
     return FileResponse(HTML_FILE, media_type="text/html")
 

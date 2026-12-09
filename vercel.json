@@ -1,15 +1,10 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "server.py": {
       "maxDuration": 60,
       "includeFiles": "index.html",
       "excludeFiles": "{desktop.py,GreatSage.bat,great_sage.ico,assets/**}"
     }
-  },
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/server.py"
-    }
-  ]
+  }
 }
