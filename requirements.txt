@@ -11,3 +11,5 @@ pywebview
 pillow
 pystray
 pynput
+pycaw
+pyperclip

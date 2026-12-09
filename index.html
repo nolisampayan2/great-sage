@@ -427,6 +427,75 @@
         background: rgba(6, 12, 22, 0.75);
       }
 
+      /* Thought Acceleration Captured Context Pill */
+      .context-preview {
+        position: relative;
+        z-index: 5;
+        flex-shrink: 0;
+        max-width: 680px;
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        margin-bottom: 6px;
+      }
+      .context-preview[hidden] {
+        display: none;
+      }
+      .context-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        padding: 4px 10px 4px 12px;
+        background: rgba(6, 20, 26, 0.74);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid rgba(103, 232, 249, 0.42);
+        border-radius: 999px;
+        box-shadow: 0 0 14px rgba(16, 185, 129, 0.16);
+        color: #cffafe;
+        font-size: 0.78rem;
+        letter-spacing: 0.3px;
+      }
+      body[data-persona="raphael"] .context-chip {
+        background: rgba(18, 10, 22, 0.78);
+        border-color: rgba(245, 200, 76, 0.45);
+        box-shadow: 0 0 14px rgba(239, 68, 68, 0.18);
+        color: #fff3d1;
+      }
+      .context-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 8px #67e8f9;
+        flex-shrink: 0;
+      }
+      body[data-persona="raphael"] .context-dot {
+        background: #f5c84c;
+        box-shadow: 0 0 8px #ef4444;
+      }
+      .context-remove {
+        background: transparent;
+        border: none;
+        color: inherit;
+        opacity: 0.78;
+        font-size: 0.98rem;
+        line-height: 1;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.18s ease, opacity 0.18s ease;
+      }
+      .context-remove:hover {
+        background: rgba(255, 255, 255, 0.14);
+        opacity: 1;
+      }
+
       /* Attachment Preview Chip above Input Bar */
       .attachment-preview {
         position: relative;
@@ -765,6 +834,7 @@
 
     <div class="chat-box" id="chatBox"></div>
 
+    <div class="context-preview" id="contextPreview" hidden></div>
     <div class="attachment-preview" id="attachmentPreview" hidden></div>
 
     <div class="input-bar">
@@ -831,6 +901,8 @@
 
       const CHAT_ENDPOINT = "http://127.0.0.1:8000/chat";
       const TTS_ENDPOINT = "http://127.0.0.1:8000/tts";
+      const CONTEXT_ENDPOINT = "http://127.0.0.1:8000/context";
+      const CONTEXT_CLEAR_ENDPOINT = "http://127.0.0.1:8000/context/clear";
       const DEFAULT_EDGE_VOICE = "en-US-AriaNeural";
       const FALLBACK_VOICE_PRIORITY = [
         "google uk english female",
@@ -1019,7 +1091,61 @@
         }
       }
       const attachmentPreview = document.getElementById("attachmentPreview");
+      const contextPreview = document.getElementById("contextPreview");
       const dropOverlay = document.getElementById("dropOverlay");
+
+      // Thought Acceleration Captured Context Pill
+      function renderCapturedContextPill(charCount) {
+        if (!contextPreview) return;
+        if (!charCount || charCount <= 0) {
+          contextPreview.innerHTML = "";
+          contextPreview.hidden = true;
+          return;
+        }
+        contextPreview.innerHTML = "";
+        const chip = document.createElement("div");
+        chip.className = "context-chip";
+
+        const dot = document.createElement("span");
+        dot.className = "context-dot";
+        chip.appendChild(dot);
+
+        const label = document.createElement("span");
+        label.textContent = `Thought Acceleration: Captured [${charCount.toLocaleString()} chars]`;
+        chip.appendChild(label);
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "context-remove";
+        removeBtn.title = "Clear captured context";
+        removeBtn.setAttribute("aria-label", "Clear captured context");
+        removeBtn.textContent = "×";
+        removeBtn.addEventListener("click", clearCapturedContext);
+        chip.appendChild(removeBtn);
+
+        contextPreview.appendChild(chip);
+        contextPreview.hidden = false;
+      }
+
+      async function refreshCapturedContext() {
+        try {
+          const res = await fetch(CONTEXT_ENDPOINT);
+          if (!res.ok) return;
+          const data = await res.json();
+          renderCapturedContextPill(Number(data.length) || 0);
+        } catch (_) {}
+      }
+      window.refreshCapturedContext = refreshCapturedContext;
+
+      async function clearCapturedContext() {
+        renderCapturedContextPill(0);
+        try {
+          await fetch(CONTEXT_CLEAR_ENDPOINT, { method: "POST" });
+        } catch (_) {}
+      }
+
+      window.addEventListener("focus", refreshCapturedContext);
+      refreshCapturedContext();
 
       // Appraisal Attachment State
       const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -1343,6 +1469,7 @@
       function clearChat() {
         stopCurrentSpeech();
         clearAttachment();
+        clearCapturedContext();
         messages = [{ role: "system", content: SYSTEM_PROMPT }];
         chatBox.innerHTML = "";
         orb.classList.remove("active");
@@ -1762,6 +1889,8 @@
           : "Notice. Executing Thought Acceleration...";
 
         try {
+          // Hide Thought Acceleration pill right as the prompt consumes it
+          renderCapturedContextPill(0);
           const requestBody = attachmentPayload
             ? {
                 messages: messages,

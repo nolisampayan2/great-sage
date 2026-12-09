@@ -1,5 +1,7 @@
 import asyncio
 import base64
+import ctypes
+from ctypes import wintypes
 from datetime import date, datetime
 import io
 import json
@@ -26,6 +28,13 @@ try:
 except ImportError:
     Image = None
     ImageGrab = None
+
+try:
+    import comtypes
+    from pycaw.pycaw import AudioUtilities
+except ImportError:
+    comtypes = None
+    AudioUtilities = None
 
 load_dotenv()
 
@@ -62,12 +71,14 @@ PROVIDERS = [
 REQUEST_TIMEOUT_SECONDS = 25.0
 SEARCH_TIMEOUT_SECONDS = 8.0
 MAX_ATTACHMENT_CHARS = 12_000
+MAX_CAPTURED_CONTEXT_CHARS = 6_000
 MAX_ARCHIVE_ENTRIES = 50
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEMORY_FILE = os.path.join(BASE_DIR, "memory.json")
 BEFORE_SCREEN_CAPTURE = None
 AFTER_SCREEN_CAPTURE = None
 SUMMON_WINDOW_CALLBACK = None
+CAPTURED_CONTEXT = ""
 LIVE_SCREEN_TRIGGERS = (
     "appraise my screen",
     "appraise screen",
@@ -426,8 +437,10 @@ def try_parse_timer(user_text: str) -> Optional[dict[str, Any]]:
     )
 
 
-async def handle_command_skill(user_text: str) -> Optional[dict[str, Any]]:
-    """Run Skill #5 (Diagnostics, Safe Whitelisted Launcher, or Spoken Timers)."""
+async def handle_command_skill(
+    user_text: str, persona: str = "sage"
+) -> Optional[dict[str, Any]]:
+    """Run Skill #5 (Diagnostics, Spatial Motion Audio/Media/Window Control, Launcher, Timers)."""
     text = user_text.strip()
     if not text:
         return None
@@ -441,17 +454,303 @@ async def handle_command_skill(user_text: str) -> Optional[dict[str, Any]]:
         report = await asyncio.to_thread(_collect_system_diagnostics)
         return make_assistant_reply(report)
 
-    # b) Safe Whitelisted App & Site Launcher
+    # b) Spatial Motion — Audio Volume Control
+    audio_res = await try_audio_volume_control(text, persona)
+    if audio_res is not None:
+        return audio_res
+
+    # c) Spatial Motion — Media Playback Keys
+    media_res = try_media_control(text, persona)
+    if media_res is not None:
+        return media_res
+
+    # d) Spatial Motion — Window Management (minimize / maximize / focus)
+    win_res = await try_window_management(text, persona)
+    if win_res is not None:
+        return win_res
+
+    # e) Safe Whitelisted App & Site Launcher
     launch_res = try_launch_target(text)
     if launch_res is not None:
         return launch_res
 
-    # c) Timer Parser
+    # f) Timer Parser
     timer_res = try_parse_timer(text)
     if timer_res is not None:
         return timer_res
 
     return None
+
+
+# =====================================================================
+# Phase 2: Thought Acceleration Context & Spatial Motion Controls
+# =====================================================================
+def set_captured_context(text: str) -> None:
+    global CAPTURED_CONTEXT
+    cleaned = (text or "").strip()
+    if len(cleaned) > MAX_CAPTURED_CONTEXT_CHARS:
+        cleaned = cleaned[:MAX_CAPTURED_CONTEXT_CHARS]
+    CAPTURED_CONTEXT = cleaned
+    if CAPTURED_CONTEXT:
+        print(
+            f"[Great Sage] Thought Acceleration: Captured {len(CAPTURED_CONTEXT)} chars"
+        )
+
+
+def clear_captured_context() -> None:
+    global CAPTURED_CONTEXT
+    CAPTURED_CONTEXT = ""
+
+
+def _persona_prefix(persona: str) -> str:
+    return "Report." if persona == "raphael" else "Notice."
+
+
+def _adjust_system_volume_sync(action: str, value: Optional[int] = None) -> tuple[bool, str]:
+    if AudioUtilities is None:
+        return False, "Audio control module (pycaw) is not installed."
+    com_inited = False
+    try:
+        if comtypes is not None:
+            comtypes.CoInitialize()
+            com_inited = True
+        device = AudioUtilities.GetSpeakers()
+        endpoint = getattr(device, "EndpointVolume", None)
+        if endpoint is None:
+            return False, "Primary audio output endpoint is unavailable."
+
+        if action == "set" and value is not None:
+            pct = max(0, min(100, int(value)))
+            endpoint.SetMute(0, None)
+            endpoint.SetMasterVolumeLevelScalar(pct / 100.0, None)
+            return True, f"set:{pct}"
+        if action in ("up", "down"):
+            cur = round(endpoint.GetMasterVolumeLevelScalar() * 100)
+            delta = 10 if action == "up" else -10
+            pct = max(0, min(100, cur + delta))
+            endpoint.SetMute(0, None)
+            endpoint.SetMasterVolumeLevelScalar(pct / 100.0, None)
+            return True, f"set:{pct}"
+        if action == "mute":
+            endpoint.SetMute(1, None)
+            return True, "muted"
+        if action == "unmute":
+            endpoint.SetMute(0, None)
+            pct = round(endpoint.GetMasterVolumeLevelScalar() * 100)
+            return True, f"unmuted:{pct}"
+        return False, "Unsupported audio action."
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+    finally:
+        if com_inited and comtypes is not None:
+            try:
+                comtypes.CoUninitialize()
+            except Exception:
+                pass
+
+
+async def try_audio_volume_control(
+    user_text: str, persona: str = "sage"
+) -> Optional[dict[str, Any]]:
+    cleaned = user_text.strip().rstrip("?.! ").lower()
+    action: Optional[str] = None
+    value: Optional[int] = None
+
+    m_set = re.match(
+        r"^(?:set\s+)?(?:system\s+)?volume(?:\s+to)?\s+(\d{1,3})\s*%?$", cleaned
+    )
+    if m_set:
+        action = "set"
+        value = int(m_set.group(1))
+    elif cleaned in {"volume up", "turn volume up", "increase volume", "louder"}:
+        action = "up"
+    elif cleaned in {"volume down", "turn volume down", "decrease volume", "quieter"}:
+        action = "down"
+    elif cleaned in {"mute", "mute audio", "mute volume", "mute sound"}:
+        action = "mute"
+    elif cleaned in {"unmute", "unmute audio", "unmute volume", "unmute sound"}:
+        action = "unmute"
+
+    if not action:
+        return None
+
+    print(f"[Great Sage] Invoking Spatial Motion (Audio): {action} {value if value is not None else ''}".strip())
+    ok, result = await asyncio.to_thread(_adjust_system_volume_sync, action, value)
+    prefix = _persona_prefix(persona)
+
+    if not ok:
+        return make_assistant_reply(f"{prefix} Audio adjustment failed ({result}).")
+
+    if result.startswith("set:"):
+        pct = result.split(":", 1)[1]
+        if persona == "raphael":
+            return make_assistant_reply(f"Report. Audio output adjusted to {pct}%.")
+        return make_assistant_reply(f"Notice. System volume set to {pct}%.")
+    if result == "muted":
+        if persona == "raphael":
+            return make_assistant_reply("Confirmed. Audio output silenced.")
+        return make_assistant_reply("Notice. System audio muted.")
+    if result.startswith("unmuted:"):
+        pct = result.split(":", 1)[1]
+        if persona == "raphael":
+            return make_assistant_reply(f"Confirmed. Audio output restored at {pct}%.")
+        return make_assistant_reply(f"Notice. System audio unmuted at {pct}%.")
+    return None
+
+
+def _press_vk_key(vk_code: int) -> None:
+    KEYEVENTF_KEYUP = 0x0002
+    ctypes.windll.user32.keybd_event(vk_code, 0, 0, 0)
+    ctypes.windll.user32.keybd_event(vk_code, 0, KEYEVENTF_KEYUP, 0)
+
+
+def try_media_control(user_text: str, persona: str = "sage") -> Optional[dict[str, Any]]:
+    cleaned = user_text.strip().rstrip("?.! ").lower()
+    VK_MEDIA_NEXT_TRACK = 0xB0
+    VK_MEDIA_PREV_TRACK = 0xB1
+    VK_MEDIA_PLAY_PAUSE = 0xB3
+
+    vk = None
+    action_label = ""
+    if cleaned in {
+        "pause music",
+        "play music",
+        "pause video",
+        "play video",
+        "resume media",
+        "pause media",
+        "resume music",
+    }:
+        vk = VK_MEDIA_PLAY_PAUSE
+        action_label = "Media playback toggled."
+    elif cleaned in {"next track", "skip song", "next song", "skip track"}:
+        vk = VK_MEDIA_NEXT_TRACK
+        action_label = "Advancing to the next track."
+    elif cleaned in {"previous track", "previous song", "prev track"}:
+        vk = VK_MEDIA_PREV_TRACK
+        action_label = "Returning to the previous track."
+
+    if vk is None:
+        return None
+
+    print(f"[Great Sage] Invoking Spatial Motion (Media): {cleaned}")
+    try:
+        _press_vk_key(vk)
+    except Exception as exc:
+        return make_assistant_reply(
+            f"{_persona_prefix(persona)} Media control failed ({type(exc).__name__})."
+        )
+    prefix = "Confirmed." if persona == "raphael" else "Notice."
+    return make_assistant_reply(f"{prefix} {action_label}")
+
+
+WINDOW_ALIASES = {
+    "vscode": "visual studio code",
+    "vs code": "visual studio code",
+    "code": "visual studio code",
+    "chrome": "google chrome",
+    "explorer": "file explorer",
+    "file explorer": "file explorer",
+    "terminal": "windows terminal",
+    "powershell": "powershell",
+    "spotify": "spotify",
+    "paint": "paint",
+    "notepad": "notepad",
+    "discord": "discord",
+    "edge": "microsoft edge",
+}
+
+
+def _control_window_sync(action: str, query: str) -> tuple[bool, str]:
+    user32 = ctypes.windll.user32
+    SW_MAXIMIZE = 3
+    SW_MINIMIZE = 6
+    SW_RESTORE = 9
+
+    EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [EnumWindowsProc, wintypes.LPARAM]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+
+    needle_primary = WINDOW_ALIASES.get(query.lower(), query.lower())
+    needles = [needle_primary]
+    if query.lower() not in needles:
+        needles.append(query.lower())
+
+    matches: list[tuple[int, str]] = []
+
+    def callback(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        title = buf.value.strip()
+        if not title:
+            return True
+        lower_title = title.lower()
+        if lower_title == "great sage" and "great sage" not in needles:
+            return True
+        if any(n in lower_title for n in needles):
+            matches.append((hwnd, title))
+        return True
+
+    user32.EnumWindows(EnumWindowsProc(callback), 0)
+    if not matches:
+        return False, query
+
+    hwnd, title = matches[0]
+    try:
+        if action == "minimize":
+            user32.ShowWindow(hwnd, SW_MINIMIZE)
+        elif action == "maximize":
+            user32.ShowWindow(hwnd, SW_MAXIMIZE)
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+        else:  # focus / switch to
+            user32.ShowWindow(hwnd, SW_RESTORE)
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+        return True, title
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+async def try_window_management(
+    user_text: str, persona: str = "sage"
+) -> Optional[dict[str, Any]]:
+    cleaned = user_text.strip().rstrip("?.! ")
+    m = re.match(
+        r"^(minimize|maximize|focus|switch\s+to)\s+(.+)$",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    if not m:
+        return None
+
+    raw_action = m.group(1).lower()
+    action = "focus" if raw_action.startswith("switch") else raw_action
+    target = re.sub(r"\s+please$", "", m.group(2).strip(), flags=re.IGNORECASE).strip()
+    if not target:
+        return None
+
+    print(f"[Great Sage] Invoking Spatial Motion (Window): {action} {target}")
+    ok, info = await asyncio.to_thread(_control_window_sync, action, target)
+    prefix = _persona_prefix(persona)
+
+    if not ok:
+        return make_assistant_reply(
+            f"{prefix} No active window matching '{target}' was detected."
+        )
+
+    verb = {"minimize": "Minimized", "maximize": "Maximized", "focus": "Focused"}[action]
+    return make_assistant_reply(f"{prefix} {verb} window: {info}.")
 
 
 def apply_appraisal_attachment(
@@ -798,6 +1097,17 @@ async def summon_window():
     return {"status": "summoned"}
 
 
+@app.get("/context")
+async def get_captured_context():
+    return {"text": CAPTURED_CONTEXT, "length": len(CAPTURED_CONTEXT)}
+
+
+@app.post("/context/clear")
+async def api_clear_captured_context():
+    clear_captured_context()
+    return {"status": "cleared"}
+
+
 @app.post("/chat")
 async def chat(req: ChatRequest):
     messages = [dict(m) for m in req.messages]
@@ -820,7 +1130,7 @@ async def chat(req: ChatRequest):
         if archive_reply is not None:
             return make_assistant_reply(archive_reply)
 
-        command_reply = await handle_command_skill(latest_user_text)
+        command_reply = await handle_command_skill(latest_user_text, persona=persona)
         if command_reply is not None:
             return command_reply
 
@@ -861,6 +1171,26 @@ async def chat(req: ChatRequest):
         )
         if appraisal_err:
             return make_assistant_reply(appraisal_err)
+
+    # Inject Thought Acceleration highlighted context (one-shot) if captured
+    if CAPTURED_CONTEXT:
+        captured_snapshot = CAPTURED_CONTEXT
+        clear_captured_context()
+        for msg in reversed(messages):
+            if msg.get("role") == "user":
+                if isinstance(msg.get("content"), str):
+                    msg["content"] = (
+                        f"[Highlighted Context]:\n{captured_snapshot}\n\n"
+                        f"[User Request]: {msg['content']}"
+                    )
+                elif isinstance(msg.get("content"), list) and msg["content"]:
+                    first_block = msg["content"][0]
+                    if isinstance(first_block, dict) and first_block.get("type") == "text":
+                        first_block["text"] = (
+                            f"[Highlighted Context]:\n{captured_snapshot}\n\n"
+                            f"[User Request]: {first_block.get('text', '')}"
+                        )
+                break
 
     # Inject long-term Archive memory right after the base system prompt across all providers
     archive_entries = load_archive()

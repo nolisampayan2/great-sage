@@ -28,6 +28,11 @@ import pystray
 import uvicorn
 import webview
 
+try:
+    import pyperclip
+except ImportError:
+    pyperclip = None
+
 import server
 
 HOST = "127.0.0.1"
@@ -246,6 +251,55 @@ def apply_window_icon(window_title: str = "Great Sage") -> None:
         pass
 
 
+def capture_highlighted_text_to_server() -> None:
+    """
+    Thought Acceleration: briefly send Ctrl+C to the currently focused app before
+    summoning the HUD, store newly copied text in server.CAPTURED_CONTEXT (capped at 6000 chars),
+    and restore the user's original clipboard content.
+    """
+    if pyperclip is None:
+        return
+    try:
+        prev_clip = pyperclip.paste()
+    except Exception:
+        prev_clip = ""
+
+    try:
+        user32 = ctypes.windll.user32
+        VK_CONTROL = 0x11
+        VK_MENU = 0x12  # Alt
+        VK_C = 0x43
+        VK_G = 0x47
+        KEYEVENTF_KEYUP = 0x0002
+
+        # Release Alt + G from the Ctrl+Alt+G hotkey so Ctrl+C registers cleanly
+        user32.keybd_event(VK_G, 0, KEYEVENTF_KEYUP, 0)
+        user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
+        time.sleep(0.02)
+
+        # Send Ctrl + C
+        user32.keybd_event(VK_CONTROL, 0, 0, 0)
+        user32.keybd_event(VK_C, 0, 0, 0)
+        user32.keybd_event(VK_C, 0, KEYEVENTF_KEYUP, 0)
+        user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
+
+        time.sleep(0.08)
+        new_clip = pyperclip.paste()
+        if (
+            isinstance(new_clip, str)
+            and new_clip.strip()
+            and new_clip.strip() != (prev_clip or "").strip()
+        ):
+            server.set_captured_context(new_clip[:6000])
+            # Restore user's original clipboard cleanly
+            try:
+                pyperclip.copy(prev_clip if isinstance(prev_clip, str) else "")
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 def main() -> None:
     if not acquire_single_instance_lock():
         wake_existing_instance()
@@ -290,6 +344,7 @@ def main() -> None:
             label = "Compact" if expanded else "Expand"
             win.evaluate_js(
                 f"const b = document.getElementById('expandToggle'); if (b) b.textContent = '{label}';"
+                "if (window.refreshCapturedContext) window.refreshCapturedContext();"
                 "const el = document.getElementById('userInput'); if (el) el.focus();"
             )
         except Exception:
@@ -323,6 +378,7 @@ def main() -> None:
         if currently_visible:
             hide_window()
         else:
+            capture_highlighted_text_to_server()
             summon_hud()
 
     class DesktopApi:
