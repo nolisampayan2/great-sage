@@ -71,7 +71,16 @@ A lightweight 2-second `asyncio` background loop persisted in `tasks.json` that 
 - **Silence-Aware Recording & Auto-Submit (`POST /listen`):** Captures audio via `sounddevice`, calibrates ambient noise, auto-stops after `1.25s` of silence, transcribes via **Groq Whisper (`whisper-large-v3-turbo`)** with instant **offline `vosk`** fallback, and auto-submits the transcribed prompt.
 - **Voice Resonance & Echo Lock:** Streams **Edge-TTS (`en-US-AriaNeural`)** through a Web Audio API `AnalyserNode` + stereo `ConvolverNode` reverb so the orb pulses in sync with her syllables, while locking the wake-word mic during thinking/speaking with a `1.2s` post-speech echo cooldown so she never interrupts herself.
 
-### 6. All of Creation, Appraisal, Archive & Command
+### 6. Alteration (`能力改変`) — Instant Clipboard Refactoring & Formatting
+Refactor, format, fix, or rewrite highlighted text (captured via Thought Acceleration) or your current Windows clipboard in one step—Great Sage transforms the text cleanly with zero fluff and writes the result straight back to your clipboard (plus a monospaced HUD preview card with a quick **Copy** button so you can verify before pressing `Ctrl + V`).
+
+- **Example Commands:**
+  - `"alter: convert to TypeScript"`
+  - `"alter fix this bug"`
+  - `"use alteration to format as clean JSON"`
+  - `"alteration: rewrite professionally"`
+
+### 7. All of Creation, Appraisal, Archive & Command
 | Skill | Capabilities & Example Commands |
 | --- | --- |
 | **All of Creation** *(Live Web Search)* | Async `ddgs` search triggered automatically by live-info keywords (`latest`, `news`, `weather`, `today`, `price`, `score`, `2026`, etc.) or explicitly via `/search <query>`. |

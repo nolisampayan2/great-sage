@@ -10,7 +10,9 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import time
+import traceback
 from typing import Any, Optional
 import webbrowser
 
@@ -38,7 +40,14 @@ except ImportError:
     comtypes = None
     AudioUtilities = None
 
+try:
+    import pyperclip
+except ImportError:
+    pyperclip = None
+
 load_dotenv()
+
+IS_VERCEL = os.getenv("VERCEL") == "1"
 
 PROVIDERS = [
     {
@@ -146,6 +155,15 @@ RAPHAEL_SYSTEM_PROMPT = (
     "- Deliver maximum insight with zero filler, crisp precision, and effortless authority so your responses sound commanding when spoken aloud."
 )
 
+ALTERATION_SYSTEM_PROMPT = (
+    "You are executing the Alteration (能力改変) refactoring and formatting engine.\n"
+    "Apply the user's transformation instruction accurately to the provided target text.\n"
+    "CRITICAL RULES:\n"
+    "- Return ONLY the raw transformed output.\n"
+    "- Do NOT include any greetings, explanations, commentary, or 'Notice.' / 'Report.' prefixes.\n"
+    "- Do NOT wrap the output in triple-backtick markdown fences unless explicitly requested by the instruction."
+)
+
 LIVE_SEARCH_PATTERN = re.compile(
     r"\b("
     r"latest|news|weather|today|tonight|yesterday|price|prices|stock|crypto|bitcoin|"
@@ -188,7 +206,8 @@ class Attachment(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    messages: list[dict[str, Any]]
+    messages: list[dict[str, Any]] = []
+    message: Optional[str] = None
     attachment: Attachment | None = None
     persona: str = "sage"
 
@@ -274,8 +293,12 @@ def make_assistant_reply(
     content: str,
     timer_seconds: Optional[int] = None,
     timer_label: Optional[str] = None,
+    clipboard_preview: Optional[str] = None,
+    clipboard_text: Optional[str] = None,
+    status: Optional[str] = None,
 ) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
+        "reply": content,
         "choices": [
             {
                 "message": {
@@ -287,6 +310,13 @@ def make_assistant_reply(
         "timer_seconds": timer_seconds,
         "timer_label": timer_label,
     }
+    if clipboard_preview is not None:
+        payload["clipboard_preview"] = clipboard_preview
+    if clipboard_text is not None:
+        payload["clipboard_text"] = clipboard_text
+    if status is not None:
+        payload["status"] = status
+    return payload
 
 
 # =====================================================================
@@ -1546,6 +1576,200 @@ def get_latest_user_text(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+# =====================================================================
+# Phase 4: Alteration (能力改変) — Instant Clipboard Refactoring
+# =====================================================================
+ALTERATION_PREFIXES = (
+    "use alteration to ",
+    "alteration:",
+    "alter:",
+    "alter ",
+)
+
+
+def extract_alteration_instruction(user_text: str) -> Optional[str]:
+    text = user_text.strip()
+    lower = text.lower()
+    for prefix in ALTERATION_PREFIXES:
+        if lower.startswith(prefix):
+            instruction = text[len(prefix):].strip()
+            return instruction or None
+    return None
+
+
+def _strip_accidental_code_fences(text: str, instruction: str) -> str:
+    lower_inst = instruction.lower()
+    if "markdown" in lower_inst or "fence" in lower_inst or "backtick" in lower_inst:
+        return text
+    stripped = text.strip()
+    m = re.match(r"^```[a-zA-Z0-9_+-]*\r?\n([\s\S]*?)\r?\n```$", stripped)
+    if m:
+        return m.group(1)
+    return stripped
+
+
+def _read_clipboard_sync() -> str:
+    """Read Windows clipboard via pyperclip, falling back to PowerShell Get-Clipboard."""
+    if pyperclip is not None:
+        try:
+            val = pyperclip.paste()
+            if isinstance(val, str):
+                return val
+        except Exception:
+            pass
+    if os.name == "nt":
+        try:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=3.0,
+                creationflags=flags,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                return proc.stdout
+        except Exception:
+            pass
+    return ""
+
+
+def _write_clipboard_sync(text: str) -> bool:
+    """Write text to Windows clipboard via pyperclip, falling back to PowerShell Set-Clipboard."""
+    if pyperclip is not None:
+        try:
+            pyperclip.copy(text)
+            return True
+        except Exception:
+            pass
+    if os.name == "nt":
+        try:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "[Console]::In.ReadToEnd() | Set-Clipboard",
+                ],
+                input=text,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=3.0,
+                creationflags=flags,
+            )
+            return proc.returncode == 0
+        except Exception:
+            pass
+    return False
+
+
+async def run_alteration_skill(instruction: str, persona: str = "sage") -> dict[str, Any]:
+    try:
+        # 1. Resolve target text: Thought Acceleration first, then Windows clipboard
+        target_text = ""
+        if CAPTURED_CONTEXT.strip():
+            target_text = CAPTURED_CONTEXT
+            clear_captured_context()
+        elif not IS_VERCEL:
+            target_text = await asyncio.to_thread(_read_clipboard_sync)
+
+        if not target_text.strip():
+            if persona == "raphael":
+                return make_assistant_reply("Report. Alteration target buffer is empty.")
+            return make_assistant_reply(
+                "Notice. No target text detected in Thought Acceleration or clipboard."
+            )
+
+        print(
+            f"[Great Sage] Invoking Alteration: {instruction} ({len(target_text)} chars)"
+        )
+
+        alter_messages = [
+            {"role": "system", "content": ALTERATION_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"Instruction: {instruction}\n\nTarget Text:\n{target_text}",
+            },
+        ]
+
+        transformed_text: Optional[str] = None
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+            for provider in PROVIDERS:
+                api_key = provider["api_key"]
+                if not api_key:
+                    continue
+                headers = {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                    **provider["extra_headers"],
+                }
+                payload = {
+                    "model": provider["model"],
+                    "messages": alter_messages,
+                    "temperature": 0.2,
+                }
+                try:
+                    res = await client.post(
+                        provider["url"], headers=headers, json=payload
+                    )
+                    if res.status_code == 200:
+                        data = res.json()
+                        content = data["choices"][0]["message"]["content"]
+                        if content and content.strip():
+                            print(
+                                f"[Great Sage] Alteration completed via {provider['name']} ({provider['model']})"
+                            )
+                            transformed_text = _strip_accidental_code_fences(
+                                content, instruction
+                            )
+                            break
+                except Exception as exc:
+                    print(
+                        f"[Great Sage] Alteration {provider['name']} error ({type(exc).__name__}); trying next provider..."
+                    )
+                    continue
+
+        if not transformed_text:
+            return make_assistant_reply(EXHAUSTED_MESSAGE)
+
+        preview = transformed_text[:300]
+
+        if IS_VERCEL:
+            return make_assistant_reply(
+                transformed_text,
+                clipboard_preview=preview,
+                clipboard_text=transformed_text,
+            )
+
+        # Local Windows desktop: write directly back to clipboard (pyperclip -> PowerShell fallback)
+        await asyncio.to_thread(_write_clipboard_sync, transformed_text)
+
+        if persona == "raphael":
+            confirm_msg = (
+                "Report. Alteration complete. Refactored output copied to clipboard."
+            )
+        else:
+            confirm_msg = (
+                "Notice. Alteration complete. Transformed output written to clipboard."
+            )
+
+        return make_assistant_reply(
+            confirm_msg,
+            clipboard_preview=preview,
+            clipboard_text=transformed_text,
+        )
+    except Exception as exc:
+        traceback.print_exc(file=sys.stderr)
+        return make_assistant_reply(
+            f"Alert. Alteration failed: {exc}",
+            status="ALERT. EXECUTION FAILED.",
+        )
+
+
 def is_live_screen_request(user_text: str) -> bool:
     cleaned = user_text.strip().rstrip("?.! ").lower()
     if not cleaned:
@@ -1656,6 +1880,8 @@ async def api_listen_voice():
 async def chat(req: ChatRequest):
     global LAST_ACTIVE_PERSONA
     messages = [dict(m) for m in req.messages]
+    if req.message and not any(m.get("role") == "user" for m in messages):
+        messages.append({"role": "user", "content": req.message})
     persona = "raphael" if (req.persona or "").strip().lower() == "raphael" else "sage"
     LAST_ACTIVE_PERSONA = persona
     system_prompt = (
@@ -1679,6 +1905,10 @@ async def chat(req: ChatRequest):
         command_reply = await handle_command_skill(latest_user_text, persona=persona)
         if command_reply is not None:
             return command_reply
+
+        alteration_instruction = extract_alteration_instruction(latest_user_text)
+        if alteration_instruction is not None:
+            return await run_alteration_skill(alteration_instruction, persona=persona)
 
         if is_live_screen_request(latest_user_text):
             if ImageGrab is None or Image is None:
