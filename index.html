@@ -646,6 +646,198 @@
         color: #fff;
       }
 
+      /* Interactive Skill Registry Modal */
+      .skills-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        background: rgba(2, 6, 12, 0.74);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.22s ease;
+      }
+      .skills-modal.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .skills-panel {
+        width: min(94vw, 720px);
+        max-height: 82vh;
+        display: flex;
+        flex-direction: column;
+        background: rgba(5, 14, 19, 0.92);
+        border: 1px solid rgba(103, 232, 249, 0.36);
+        border-radius: 16px;
+        box-shadow:
+          0 16px 48px rgba(0, 0, 0, 0.72),
+          0 0 28px rgba(16, 185, 129, 0.16);
+        overflow: hidden;
+        transform: translateY(8px) scale(0.98);
+        transition: transform 0.22s ease, border-color 0.3s ease;
+      }
+      .skills-modal.open .skills-panel {
+        transform: translateY(0) scale(1);
+      }
+      body[data-persona="raphael"] .skills-panel {
+        background: rgba(14, 7, 18, 0.94);
+        border-color: rgba(245, 200, 76, 0.42);
+        box-shadow:
+          0 16px 48px rgba(0, 0, 0, 0.78),
+          0 0 30px rgba(239, 68, 68, 0.2);
+      }
+      .skills-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+        border-bottom: 1px solid rgba(103, 232, 249, 0.2);
+        background: rgba(103, 232, 249, 0.05);
+      }
+      body[data-persona="raphael"] .skills-header {
+        border-bottom-color: rgba(245, 200, 76, 0.24);
+        background: rgba(245, 200, 76, 0.06);
+      }
+      .skills-title {
+        font-size: 0.86rem;
+        font-weight: 700;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        color: #a5f3fc;
+        text-shadow: 0 0 12px rgba(103, 232, 249, 0.45);
+      }
+      body[data-persona="raphael"] .skills-title {
+        color: #f5c84c;
+        text-shadow: 0 0 12px rgba(245, 200, 76, 0.5);
+      }
+      .skills-close {
+        background: transparent;
+        border: 1px solid rgba(103, 232, 249, 0.32);
+        color: #cffafe;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        font-size: 1.1rem;
+        line-height: 1;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      }
+      .skills-close:hover {
+        background: rgba(103, 232, 249, 0.2);
+        border-color: rgba(103, 232, 249, 0.72);
+        color: #fff;
+      }
+      body[data-persona="raphael"] .skills-close {
+        border-color: rgba(245, 200, 76, 0.36);
+        color: #fde68a;
+      }
+      body[data-persona="raphael"] .skills-close:hover {
+        background: rgba(239, 68, 68, 0.22);
+        border-color: rgba(245, 200, 76, 0.75);
+        color: #fff;
+      }
+      .skills-body {
+        padding: 14px 18px 18px;
+        overflow-y: auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 12px;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(103, 232, 249, 0.25) transparent;
+      }
+      body[data-persona="raphael"] .skills-body {
+        scrollbar-color: rgba(245, 200, 76, 0.25) transparent;
+      }
+      .skill-card {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(103, 232, 249, 0.2);
+        border-radius: 12px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      body[data-persona="raphael"] .skill-card {
+        border-color: rgba(245, 200, 76, 0.24);
+      }
+      .skill-card-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .skill-name {
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: #e0f2fe;
+      }
+      body[data-persona="raphael"] .skill-name {
+        color: #fef3c7;
+      }
+      .skill-jp {
+        font-size: 0.72rem;
+        letter-spacing: 1px;
+        color: rgba(103, 232, 249, 0.75);
+      }
+      body[data-persona="raphael"] .skill-jp {
+        color: rgba(245, 200, 76, 0.78);
+      }
+      .skill-desc {
+        font-size: 0.78rem;
+        line-height: 1.45;
+        color: rgba(226, 241, 248, 0.78);
+      }
+      .skill-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 2px;
+      }
+      .skill-chip {
+        background: rgba(103, 232, 249, 0.09);
+        border: 1px solid rgba(103, 232, 249, 0.32);
+        color: #cffafe;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-family:
+          "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+        font-size: 0.71rem;
+        cursor: pointer;
+        transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+      }
+      .skill-chip:hover {
+        background: rgba(16, 185, 129, 0.24);
+        border-color: rgba(103, 232, 249, 0.75);
+        color: #ffffff;
+        transform: translateY(-1px);
+      }
+      body[data-persona="raphael"] .skill-chip {
+        background: rgba(245, 200, 76, 0.1);
+        border-color: rgba(245, 200, 76, 0.36);
+        color: #fef3c7;
+      }
+      body[data-persona="raphael"] .skill-chip:hover {
+        background: rgba(239, 68, 68, 0.22);
+        border-color: rgba(245, 200, 76, 0.78);
+        color: #ffffff;
+      }
+      .skills-hint {
+        padding: 8px 18px 12px;
+        font-size: 0.72rem;
+        color: rgba(210, 232, 230, 0.55);
+        text-align: center;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+      }
+
       /* Sleek Glass Pill HUD Input Bar */
       .input-bar {
         position: relative;
@@ -846,11 +1038,273 @@
     </div>
 
     <div class="top-bar">
+      <button id="skillsBtn" type="button" onclick="openSkillsModal()">
+        Skills
+      </button>
       <button id="expandToggle" onclick="toggleDesktopExpand()" hidden>
         Expand
       </button>
       <button id="voiceToggle" onclick="toggleVoice()">Voice: ON</button>
       <button onclick="clearChat()">Clear Chat</button>
+    </div>
+
+    <div
+      class="skills-modal"
+      id="skillsModal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="skillsModalTitle"
+      aria-hidden="true"
+    >
+      <div class="skills-panel">
+        <div class="skills-header">
+          <div class="skills-title" id="skillsModalTitle">
+            UNIQUE SKILL REGISTRY // GREAT SAGE
+          </div>
+          <button
+            type="button"
+            class="skills-close"
+            onclick="closeSkillsModal()"
+            aria-label="Close Skill Registry"
+            title="Close (Esc)"
+          >
+            ×
+          </button>
+        </div>
+        <div class="skills-body">
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">Thought Acceleration</span>
+              <span class="skill-jp">思考加速</span>
+            </div>
+            <p class="skill-desc">
+              Highlight text anywhere on Windows and press
+              <strong>Ctrl + Alt + G</strong> to auto-capture it as instant
+              context without overwriting your clipboard.
+            </p>
+            <div class="skill-chips">
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="Explain this highlighted text concisely"
+              >
+                Explain highlighted text
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="Find any bugs in this highlighted code"
+              >
+                Find bugs in selection
+              </button>
+            </div>
+          </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">Alteration</span>
+              <span class="skill-jp">能力改変</span>
+            </div>
+            <p class="skill-desc">
+              Instant clipboard &amp; selection refactoring that writes clean,
+              paste-ready output directly back to your clipboard for
+              <strong>Ctrl + V</strong>.
+            </p>
+            <div class="skill-chips">
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="alter: fix this bug"
+              >
+                alter: fix this bug
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="alter: format as JSON"
+              >
+                alter: format as JSON
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="alter fix grammar"
+              >
+                alter fix grammar
+              </button>
+            </div>
+          </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">All of Creation</span>
+              <span class="skill-jp">森羅万象</span>
+            </div>
+            <p class="skill-desc">
+              Live web search via keywords (<code>latest</code>,
+              <code>news</code>, <code>today</code>, <code>2026</code>) or
+              <code>/search</code>, plus direct webpage reading for any pasted
+              <code>https://...</code> link.
+            </p>
+            <div class="skill-chips">
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="/search latest AI news"
+              >
+                /search latest AI news
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="What is the latest tech news today?"
+              >
+                latest tech news today
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="Summarize https://en.wikipedia.org/wiki/That_Time_I_Got_Reincarnated_as_a_Slime"
+              >
+                Summarize Wikipedia URL
+              </button>
+            </div>
+          </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">Appraisal</span>
+              <span class="skill-jp">解析鑑定</span>
+            </div>
+            <p class="skill-desc">
+              Live desktop screen vision (auto-hides HUD for a clean capture),
+              plus drag &amp; drop, <strong>Ctrl + V</strong> screenshot paste,
+              or paperclip upload for images, PDFs, and code files.
+            </p>
+            <div class="skill-chips">
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="appraise my screen"
+              >
+                appraise my screen
+              </button>
+              <button type="button" class="skill-chip" data-cmd="/screen">
+                /screen
+              </button>
+            </div>
+          </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">Archive</span>
+              <span class="skill-jp">記憶保管</span>
+            </div>
+            <p class="skill-desc">
+              Persistent local memory saved in <code>memory.json</code> and
+              shared across all LLM providers and restarts.
+            </p>
+            <div class="skill-chips">
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="remember I prefer concise answers"
+              >
+                remember ...
+              </button>
+              <button type="button" class="skill-chip" data-cmd="/memories">
+                /memories
+              </button>
+              <button type="button" class="skill-chip" data-cmd="/forget ">
+                /forget &lt;keyword&gt;
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="/clear-archive"
+              >
+                /clear-archive
+              </button>
+            </div>
+          </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">Command &amp; Spatial Motion</span>
+              <span class="skill-jp">空間移動</span>
+            </div>
+            <p class="skill-desc">
+              Hardware diagnostics, whitelisted app/site launcher, Windows
+              volume/media/window control, and spoken countdown timers.
+            </p>
+            <div class="skill-chips">
+              <button type="button" class="skill-chip" data-cmd="/status">
+                /status
+              </button>
+              <button type="button" class="skill-chip" data-cmd="battery">
+                battery
+              </button>
+              <button type="button" class="skill-chip" data-cmd="open vscode">
+                open vscode
+              </button>
+              <button type="button" class="skill-chip" data-cmd="open chrome">
+                open chrome
+              </button>
+              <button type="button" class="skill-chip" data-cmd="open github">
+                open github
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="/timer 5m coffee"
+              >
+                /timer 5m coffee
+              </button>
+              <button type="button" class="skill-chip" data-cmd="volume 50">
+                volume 50
+              </button>
+            </div>
+          </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">Evolution &amp; Voice</span>
+              <span class="skill-jp">並列演算</span>
+            </div>
+            <p class="skill-desc">
+              Voice input (<strong>Speak</strong> / <strong>Alt + S</strong>),
+              global HUD summon (<strong>Ctrl + Alt + G</strong>), background
+              reminders/watchers, and persona evolution.
+            </p>
+            <div class="skill-chips">
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="evolve to raphael"
+              >
+                Switch to Wisdom King Raphael
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="revert to great sage"
+              >
+                Switch to Great Sage
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="list parallel tasks"
+              >
+                list parallel tasks
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="skills-hint">
+          Click any command badge to populate the input bar · Press Esc to close
+        </div>
+      </div>
     </div>
 
     <div class="orb-stage">
@@ -1580,6 +2034,60 @@
           statusEl.textContent = getIdleStatusText();
         }
       }
+
+      // Interactive Skill Registry Modal
+      const skillsModalEl = document.getElementById("skillsModal");
+      const skillsModalTitleEl = document.getElementById("skillsModalTitle");
+
+      function updateSkillsModalTitle() {
+        if (!skillsModalTitleEl) return;
+        skillsModalTitleEl.textContent =
+          currentPersona === "raphael"
+            ? "ULTIMATE SKILL REGISTRY // WISDOM KING RAPHAEL"
+            : "UNIQUE SKILL REGISTRY // GREAT SAGE";
+      }
+
+      function openSkillsModal() {
+        if (!skillsModalEl) return;
+        updateSkillsModalTitle();
+        skillsModalEl.classList.add("open");
+        skillsModalEl.setAttribute("aria-hidden", "false");
+      }
+
+      function closeSkillsModal() {
+        if (!skillsModalEl) return;
+        skillsModalEl.classList.remove("open");
+        skillsModalEl.setAttribute("aria-hidden", "true");
+      }
+
+      if (skillsModalEl) {
+        skillsModalEl.addEventListener("click", (e) => {
+          if (e.target === skillsModalEl) {
+            closeSkillsModal();
+          }
+        });
+        skillsModalEl.querySelectorAll(".skill-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const cmd = chip.getAttribute("data-cmd") || "";
+            closeSkillsModal();
+            if (userInput) {
+              userInput.value = cmd;
+              userInput.focus();
+              userInput.setSelectionRange(cmd.length, cmd.length);
+            }
+          });
+        });
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (
+          e.key === "Escape" &&
+          skillsModalEl &&
+          skillsModalEl.classList.contains("open")
+        ) {
+          closeSkillsModal();
+        }
+      });
 
       function syncExpandButtonLabel() {
         const btn = document.getElementById("expandToggle");
