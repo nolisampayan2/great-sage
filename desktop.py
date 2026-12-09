@@ -1,12 +1,16 @@
 import ctypes
 from ctypes import wintypes
+import io
+import json
 import math
 import os
+import queue
 import socket
 import sys
 import threading
 import time
 import urllib.request
+import wave
 
 # Enable Windows DPI awareness before initializing pywebview so scaling (125%/150%) never shifts the HUD
 try:
@@ -24,6 +28,7 @@ os.chdir(BASE_DIR)
 
 from PIL import Image, ImageDraw
 from pynput import keyboard
+import httpx
 import pystray
 import uvicorn
 import webview
@@ -32,6 +37,17 @@ try:
     import pyperclip
 except ImportError:
     pyperclip = None
+
+try:
+    import numpy as np
+    import sounddevice as sd
+    import vosk
+
+    vosk.SetLogLevel(-1)
+except ImportError:
+    np = None
+    sd = None
+    vosk = None
 
 import server
 
@@ -300,6 +316,395 @@ def capture_highlighted_text_to_server() -> None:
         pass
 
 
+class ChantAnnulmentController:
+    """
+    Phase 3: Toggleable hands-free custom wake-word listener using Vosk + sounddevice.
+    Listens at the microphone's native default sample rate (~100ms chunks), resamples to 16kHz
+    via numpy.interp, and matches custom anime wake phrases with clean mic hand-off to WebView2.
+    """
+
+    WAKE_PHRASES = ("great sage", "hey sage", "raphael", "wisdom king")
+    GRAMMAR = json.dumps(["great sage", "hey sage", "raphael", "wisdom king", "[unk]"])
+    TARGET_RATE = 16000
+    COOLDOWN_SECONDS = 3.5
+
+    def __init__(self, on_wake_callback):
+        self._on_wake = on_wake_callback
+        self._lock = threading.Lock()
+        self._listen_lock = threading.Lock()
+        self._model = None
+        self._enabled = False
+        self._mic_busy = False
+        self._available = vosk is not None and sd is not None and np is not None
+        self._stop_event = threading.Event()
+        self._thread = None
+        self._last_trigger = 0.0
+        self._post_busy_cooldown_until = 0.0
+
+    @property
+    def enabled(self) -> bool:
+        with self._lock:
+            return self._enabled
+
+    @property
+    def available(self) -> bool:
+        with self._lock:
+            return self._available
+
+    def _ensure_model(self) -> bool:
+        if self._model is not None:
+            return True
+        if vosk is None or sd is None or np is None:
+            self._available = False
+            return False
+        try:
+            self._model = vosk.Model(lang="en-us")
+            self._available = True
+            return True
+        except Exception as exc:
+            print(
+                f"[Great Sage] Chant Annulment Vosk model unavailable ({type(exc).__name__}): {exc}"
+            )
+            self._available = False
+            return False
+
+    @staticmethod
+    def _resample_to_16k_array(samples: "np.ndarray", src_rate: int) -> "np.ndarray":
+        if src_rate == 16000 or len(samples) == 0:
+            return samples.astype(np.int16, copy=False)
+        out_len = max(1, int(round(len(samples) * 16000 / src_rate)))
+        x_old = np.linspace(0.0, 1.0, len(samples), endpoint=False)
+        x_new = np.linspace(0.0, 1.0, out_len, endpoint=False)
+        resampled = np.interp(x_new, x_old, samples.astype(np.float32))
+        return np.clip(resampled, -32768, 32767).astype(np.int16)
+
+    @classmethod
+    def _resample_to_16k(cls, samples: "np.ndarray", src_rate: int) -> bytes:
+        return cls._resample_to_16k_array(samples, src_rate).tobytes()
+
+    def _get_native_input_rate(self) -> int:
+        try:
+            dev = sd.query_devices(kind="input")
+            rate = int(round(float(dev.get("default_samplerate", 16000))))
+            if 8000 <= rate <= 192000:
+                return rate
+        except Exception:
+            pass
+        return 16000
+
+    def _match_wake_phrase(self, text: str) -> str | None:
+        cleaned = " ".join((text or "").strip().lower().split())
+        if not cleaned:
+            return None
+        if cleaned == "raphael":
+            return "raphael"
+        for phrase in ("great sage", "hey sage", "wisdom king"):
+            if cleaned == phrase or f" {phrase} " in f" {cleaned} ":
+                return phrase
+        return None
+
+    def _listen_loop(self) -> None:
+        if not self._ensure_model():
+            with self._lock:
+                self._enabled = False
+            return
+
+        src_rate = self._get_native_input_rate()
+        blocksize = max(512, int(round(src_rate * 0.1)))  # ~100ms chunks
+        audio_queue: queue.Queue = queue.Queue(maxsize=24)
+
+        try:
+            recognizer = vosk.KaldiRecognizer(self._model, self.TARGET_RATE, self.GRAMMAR)
+        except Exception as exc:
+            print(
+                f"[Great Sage] Vosk recognizer init error ({type(exc).__name__}): {exc}"
+            )
+            with self._lock:
+                self._enabled = False
+            return
+
+        def audio_callback(indata, frames, _time_info, _status):
+            if self._stop_event.is_set() or frames <= 0:
+                return
+            try:
+                audio_queue.put_nowait(indata[:, 0].copy())
+            except queue.Full:
+                pass
+
+        triggered = False
+        needs_reset_after_cooldown = True
+        try:
+            with sd.InputStream(
+                samplerate=src_rate,
+                channels=1,
+                dtype="int16",
+                blocksize=blocksize,
+                callback=audio_callback,
+            ):
+                while not self._stop_event.is_set():
+                    try:
+                        raw_chunk = audio_queue.get(timeout=0.15)
+                    except queue.Empty:
+                        continue
+
+                    now = time.monotonic()
+                    if now < self._post_busy_cooldown_until:
+                        needs_reset_after_cooldown = True
+                        continue
+                    if needs_reset_after_cooldown:
+                        recognizer.Reset()
+                        needs_reset_after_cooldown = False
+
+                    pcm_bytes = self._resample_to_16k(raw_chunk, src_rate)
+                    if not recognizer.AcceptWaveform(pcm_bytes):
+                        continue
+
+                    heard = json.loads(recognizer.Result()).get("text", "")
+                    matched = self._match_wake_phrase(heard)
+                    if matched:
+                        if (now - self._last_trigger) >= self.COOLDOWN_SECONDS:
+                            self._last_trigger = now
+                            recognizer.Reset()
+                            print(
+                                f"[Great Sage] Chant Annulment triggered: '{matched}'"
+                            )
+                            with self._lock:
+                                self._mic_busy = True
+                                self._stop_event.set()
+                            triggered = True
+                            break
+        except Exception as exc:
+            print(
+                f"[Great Sage] Chant Annulment audio stream error ({type(exc).__name__}): {exc}"
+            )
+            with self._lock:
+                self._enabled = False
+            return
+
+        # Stream is now closed and mic is completely free for Edge WebView2
+        if triggered:
+            threading.Thread(target=self._on_wake, daemon=True).start()
+
+    def _spawn_listener_locked(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._listen_loop, daemon=True)
+        self._thread.start()
+
+    def _stop_listener_thread(self) -> None:
+        with self._lock:
+            self._stop_event.set()
+            t = self._thread
+            self._thread = None
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=1.2)
+
+    def start(self) -> bool:
+        with self._lock:
+            if vosk is None or sd is None or np is None:
+                return False
+            self._enabled = True
+            if not self._mic_busy:
+                self._spawn_listener_locked()
+            return True
+
+    def stop(self) -> None:
+        with self._lock:
+            self._enabled = False
+        self._stop_listener_thread()
+
+    def set_mic_busy(self, active: bool) -> None:
+        """Pause and close the sounddevice stream while thinking/speaking/recording."""
+        if active:
+            with self._lock:
+                self._mic_busy = True
+            self._stop_listener_thread()
+        else:
+            with self._lock:
+                self._mic_busy = False
+                self._post_busy_cooldown_until = time.monotonic() + 1.2
+                should_resume = self._enabled and (
+                    vosk is not None and sd is not None and np is not None
+                )
+                if should_resume:
+                    self._spawn_listener_locked()
+
+    def _encode_wav_bytes(self, pcm_16k_bytes: bytes) -> bytes:
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)  # int16
+            wf.setframerate(self.TARGET_RATE)
+            wf.writeframes(pcm_16k_bytes)
+        return buf.getvalue()
+
+    def _transcribe_groq_whisper(self, wav_bytes: bytes) -> str | None:
+        groq_key = os.getenv("GROQ_API_KEY", "").strip()
+        if not groq_key:
+            return None
+        try:
+            res = httpx.post(
+                "https://api.groq.com/openai/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {groq_key}"},
+                files={"file": ("voice.wav", wav_bytes, "audio/wav")},
+                data={"model": "whisper-large-v3-turbo", "language": "en"},
+                timeout=6.0,
+            )
+            if res.status_code == 200:
+                text = str(res.json().get("text", "")).strip()
+                if text:
+                    return text
+        except Exception as exc:
+            print(
+                f"[Great Sage] Groq Whisper fallback ({type(exc).__name__}); using offline Vosk."
+            )
+        return None
+
+    def _transcribe_vosk_offline(self, pcm_16k_bytes: bytes) -> str:
+        if not self._ensure_model():
+            return ""
+        try:
+            rec = vosk.KaldiRecognizer(self._model, self.TARGET_RATE)
+            step = 4000
+            for offset in range(0, len(pcm_16k_bytes), step):
+                rec.AcceptWaveform(pcm_16k_bytes[offset : offset + step])
+            return str(json.loads(rec.FinalResult()).get("text", "")).strip()
+        except Exception as exc:
+            print(f"[Great Sage] Offline Vosk transcription error ({type(exc).__name__}): {exc}")
+            return ""
+
+    def record_and_transcribe(
+        self, max_seconds: float = 15.0, silence_duration: float = 1.25
+    ) -> dict[str, str]:
+        """
+        Record speech from the native microphone with ambient noise calibration and
+        auto-stop on silence, then transcribe via Groq Whisper (with offline Vosk fallback).
+        """
+        if sd is None or np is None:
+            return {"text": "", "reason": "audio_unavailable"}
+        if not self._listen_lock.acquire(blocking=False):
+            return {"text": "", "reason": "busy"}
+
+        try:
+            self.set_mic_busy(True)
+            time.sleep(0.08)
+
+            src_rate = self._get_native_input_rate()
+            blocksize = max(512, int(round(src_rate * 0.1)))  # ~100ms chunks
+            rec_queue: queue.Queue = queue.Queue(maxsize=64)
+
+            def rec_callback(indata, frames, _time_info, _status):
+                if frames <= 0:
+                    return
+                try:
+                    rec_queue.put_nowait(indata[:, 0].copy())
+                except queue.Full:
+                    pass
+
+            calib_rms: list[float] = []
+            noise_floor = 120.0
+            pre_roll: list[bytes] = []
+            pcm_chunks: list[bytes] = []
+            speech_started = False
+            silence_elapsed = 0.0
+            total_elapsed = 0.0
+
+            try:
+                with sd.InputStream(
+                    samplerate=src_rate,
+                    channels=1,
+                    dtype="int16",
+                    blocksize=blocksize,
+                    callback=rec_callback,
+                ):
+                    while total_elapsed < max_seconds:
+                        try:
+                            raw_chunk = rec_queue.get(timeout=0.3)
+                        except queue.Empty:
+                            total_elapsed += 0.3
+                            if not speech_started and total_elapsed >= 5.0:
+                                return {"text": "", "reason": "no_speech"}
+                            continue
+
+                        frame_dur = len(raw_chunk) / float(src_rate)
+                        total_elapsed += frame_dur
+
+                        arr_16k = self._resample_to_16k_array(raw_chunk, src_rate)
+                        chunk_bytes = arr_16k.tobytes()
+                        rms = (
+                            float(np.sqrt(np.mean(arr_16k.astype(np.float32) ** 2)))
+                            if len(arr_16k)
+                            else 0.0
+                        )
+
+                        if total_elapsed <= 0.25:
+                            calib_rms.append(rms)
+                            noise_floor = float(np.median(calib_rms))
+                            pre_roll.append(chunk_bytes)
+                            if len(pre_roll) > 3:
+                                pre_roll.pop(0)
+                            continue
+
+                        threshold = max(320.0, noise_floor * 2.2)
+
+                        if not speech_started:
+                            pre_roll.append(chunk_bytes)
+                            if len(pre_roll) > 3:
+                                pre_roll.pop(0)
+                            if rms > threshold:
+                                speech_started = True
+                                pcm_chunks.extend(pre_roll)
+                                pre_roll.clear()
+                                silence_elapsed = 0.0
+                            elif total_elapsed >= 5.0:
+                                return {"text": "", "reason": "no_speech"}
+                        else:
+                            pcm_chunks.append(chunk_bytes)
+                            if rms <= threshold * 0.85:
+                                silence_elapsed += frame_dur
+                                if silence_elapsed >= silence_duration:
+                                    break
+                            else:
+                                silence_elapsed = 0.0
+            except Exception as exc:
+                print(
+                    f"[Great Sage] Voice capture error ({type(exc).__name__}): {exc}"
+                )
+                return {"text": "", "reason": "audio_error"}
+
+            if not speech_started or not pcm_chunks:
+                return {"text": "", "reason": "no_speech"}
+
+            pcm_16k_bytes = b"".join(pcm_chunks)
+            wav_bytes = self._encode_wav_bytes(pcm_16k_bytes)
+
+            transcript = self._transcribe_groq_whisper(wav_bytes)
+            engine = "Groq Whisper"
+            if not transcript:
+                transcript = self._transcribe_vosk_offline(pcm_16k_bytes)
+                engine = "Vosk Offline"
+
+            clean = (transcript or "").strip()
+            if clean:
+                print(f"[Great Sage] Voice Input ({engine}): {clean}")
+                return {"text": clean}
+            return {"text": "", "reason": "no_speech"}
+        finally:
+            self._listen_lock.release()
+            self.set_mic_busy(False)
+
+    def set_enabled(self, desired: bool | None = None) -> dict[str, bool]:
+        if desired is None:
+            desired = not self.enabled
+        avail = vosk is not None and sd is not None and np is not None
+        if desired:
+            ok = self.start()
+            return {"enabled": ok, "available": avail}
+        self.stop()
+        return {"enabled": False, "available": avail}
+
+
 def main() -> None:
     if not acquire_single_instance_lock():
         wake_existing_instance()
@@ -415,6 +820,12 @@ def main() -> None:
     def quit_app(icon=None, item=None) -> None:
         with state_lock:
             state["quitting"] = True
+        chant = tray_ref.get("chant")
+        if chant is not None:
+            try:
+                chant.stop()
+            except Exception:
+                pass
         hk = tray_ref.get("hotkeys")
         if hk is not None:
             try:
@@ -429,16 +840,57 @@ def main() -> None:
                 pass
         os._exit(0)
 
-    # Wire Live Screen Appraisal & single-instance summon hooks
+    def send_tray_notification(title: str, message: str) -> None:
+        ti = tray_ref.get("icon")
+        if ti is not None:
+            try:
+                ti.notify(message, title)
+            except Exception:
+                pass
+
+    def on_wake_word_detected() -> None:
+        # Summon centered HUD WITHOUT running clipboard capture, then start hands-free voice input
+        summon_hud()
+        win = window_ref.get("window")
+        if win is not None:
+            try:
+                time.sleep(0.18)
+                win.evaluate_js(
+                    "if (window.triggerChantAnnulment) window.triggerChantAnnulment();"
+                )
+            except Exception:
+                pass
+
+    chant_controller = ChantAnnulmentController(on_wake_word_detected)
+    tray_ref["chant"] = chant_controller
+
+    def toggle_chant_from_backend(desired=None):
+        res = chant_controller.set_enabled(desired)
+        ti = tray_ref.get("icon")
+        if ti is not None:
+            try:
+                ti.update_menu()
+            except Exception:
+                pass
+        return res
+
+    # Wire Live Screen Appraisal, single-instance summon, desktop toast, and Chant Annulment hooks
     server.BEFORE_SCREEN_CAPTURE = hide_window
     server.AFTER_SCREEN_CAPTURE = restore_current_hud
     server.SUMMON_WINDOW_CALLBACK = summon_hud
+    server.NOTIFY_CALLBACK = send_tray_notification
+    server.CHANT_TOGGLE_CALLBACK = toggle_chant_from_backend
+    server.CHANT_MIC_STATE_CALLBACK = chant_controller.set_mic_busy
+    server.LISTEN_CALLBACK = chant_controller.record_and_transcribe
 
     # Intercept window close button to minimize quietly to system tray
     window.events.closing += on_closing
     window.events.shown += lambda: threading.Thread(
         target=apply_window_icon, daemon=True
     ).start()
+
+    # Start Chant Annulment in background (defaults ON if openwakeword + mic initialize cleanly)
+    chant_controller.start()
 
     # Start system tray icon in background daemon thread
     tray_menu = pystray.Menu(
@@ -450,6 +902,11 @@ def main() -> None:
         pystray.MenuItem(
             "Hide to Tray",
             lambda icon, item: hide_window(),
+        ),
+        pystray.MenuItem(
+            lambda item: f"Chant Annulment: {'ON' if chant_controller.enabled else 'OFF'}",
+            lambda icon, item: toggle_chant_from_backend(None),
+            checked=lambda item: chant_controller.enabled,
         ),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit Great Sage", quit_app),

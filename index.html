@@ -683,6 +683,16 @@
         color: #fff;
         border-color: rgba(255, 107, 107, 0.85);
         box-shadow: 0 0 16px rgba(255, 77, 77, 0.35);
+        animation: micPulse 1.1s ease-in-out infinite;
+      }
+      @keyframes micPulse {
+        0%,
+        100% {
+          box-shadow: 0 0 10px rgba(255, 77, 77, 0.32);
+        }
+        50% {
+          box-shadow: 0 0 22px rgba(255, 107, 107, 0.72);
+        }
       }
       @media (max-width: 480px) {
         .msg.ai {
@@ -903,6 +913,9 @@
       const TTS_ENDPOINT = "http://127.0.0.1:8000/tts";
       const CONTEXT_ENDPOINT = "http://127.0.0.1:8000/context";
       const CONTEXT_CLEAR_ENDPOINT = "http://127.0.0.1:8000/context/clear";
+      const PARALLEL_ALERTS_ENDPOINT = "http://127.0.0.1:8000/parallel/alerts";
+      const CHANT_MIC_STATE_ENDPOINT = "http://127.0.0.1:8000/chant/mic-state";
+      const LISTEN_ENDPOINT = "http://127.0.0.1:8000/listen";
       const DEFAULT_EDGE_VOICE = "en-US-AriaNeural";
       const FALLBACK_VOICE_PRIORITY = [
         "google uk english female",
@@ -923,10 +936,20 @@
       let speechToken = 0;
       let resolvePendingSpeech = null;
 
-      // Real-time Voice Resonance state (0.0 to 1.0, smoothly interpolated)
+      // Real-time Voice Resonance & busy-lock state
       let voiceLevel = 0;
       let isVoicePlaying = false;
       let voiceRafId = null;
+      let isThinking = false;
+      let isSpeaking = false;
+
+      function notifyChantMicState(active) {
+        return fetch(CHANT_MIC_STATE_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ active: Boolean(active) }),
+        }).catch(() => {});
+      }
 
       const chatBox = document.getElementById("chatBox");
       const orb = document.getElementById("orb");
@@ -1443,6 +1466,7 @@
 
       function stopCurrentSpeech() {
         speechToken++;
+        isSpeaking = false;
         stopVoiceAnalysis();
         if (resolvePendingSpeech) {
           const done = resolvePendingSpeech;
@@ -1592,6 +1616,8 @@
           resolvePendingSpeech = resolve;
           utter.onstart = () => {
             if (token !== speechToken) return;
+            isSpeaking = true;
+            notifyChantMicState(true);
             orb.classList.add("active");
             statusEl.textContent = "Report. Transmitting Response...";
           };
@@ -1600,8 +1626,12 @@
               resolvePendingSpeech = null;
             }
             if (token === speechToken) {
+              isSpeaking = false;
               orb.classList.remove("active");
               statusEl.textContent = getIdleStatusText();
+              if (!isThinking && !isListening) {
+                notifyChantMicState(false);
+              }
             }
             resolve();
           };
@@ -1619,6 +1649,8 @@
         const token = speechToken;
         const controller = new AbortController();
         ttsAbortController = controller;
+        isSpeaking = true;
+        notifyChantMicState(true);
 
         try {
           const res = await fetch(TTS_ENDPOINT, {
@@ -1667,9 +1699,13 @@
                 resolvePendingSpeech = null;
               }
               if (token === speechToken) {
+                isSpeaking = false;
                 stopVoiceAnalysis();
                 orb.classList.remove("active");
                 statusEl.textContent = getIdleStatusText();
+                if (!isThinking && !isListening) {
+                  notifyChantMicState(false);
+                }
               }
               resolve();
             };
@@ -1681,6 +1717,7 @@
           });
         } catch (err) {
           if (err.name === "AbortError" || token !== speechToken) return;
+          isSpeaking = false;
           stopVoiceAnalysis();
           console.warn(
             "Local Edge-TTS server unreachable; falling back to speechSynthesis:",
@@ -1884,6 +1921,8 @@
         messages.push({ role: "user", content: text });
 
         orb.classList.add("active");
+        isThinking = true;
+        notifyChantMicState(true);
         statusEl.textContent = attachmentPayload
           ? "Notice. Executing Appraisal..."
           : "Notice. Executing Thought Acceleration...";
@@ -1918,56 +1957,123 @@
           messages.push({ role: "assistant", content: reply });
           appendMessage("ai", reply);
 
+          isThinking = false;
           const timerSec = Number(data.timer_seconds) || 0;
           const timerLabel = data.timer_label || null;
 
           if (voiceEnabled) {
+            await speak(reply);
             if (timerSec > 0) {
-              await speak(reply);
               scheduleTimer(timerSec, timerLabel);
-            } else {
-              speak(reply);
             }
           } else {
             orb.classList.remove("active");
             statusEl.textContent = getIdleStatusText();
+            notifyChantMicState(false);
             if (timerSec > 0) {
               scheduleTimer(timerSec, timerLabel);
             }
           }
         } catch (err) {
+          isThinking = false;
+          isSpeaking = false;
+          notifyChantMicState(false);
           orb.classList.remove("active");
           statusEl.textContent = "Alert. Execution Failed.";
           appendMessage("ai", `Error: ${err.message}`);
         }
       }
 
-      // Chrome Voice Input (Web Speech API)
-      function startListening() {
-        unlockAudioContext();
-        const SpeechRecognition =
-          window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognition) {
-          alert("Speech recognition requires Chrome or Edge.");
-          return;
-        }
-        const recognition = new SpeechRecognition();
-        const micBtn = document.getElementById("micBtn");
-        recognition.lang = "en-US";
+      // Native Python Voice Input (/listen -> Groq Whisper with offline Vosk fallback)
+      let isListening = false;
 
-        recognition.onstart = () => {
+      async function startListening() {
+        if (isListening) return;
+        isListening = true;
+        unlockAudioContext();
+        stopCurrentSpeech();
+
+        const micBtn = document.getElementById("micBtn");
+        if (micBtn) {
           micBtn.classList.add("listening");
-          statusEl.textContent = "Notice. Listening...";
-        };
-        recognition.onresult = (e) => {
-          const transcript = e.results[0][0].transcript;
-          sendMessage(transcript);
-        };
-        recognition.onend = () => {
-          micBtn.classList.remove("listening");
-        };
-        recognition.start();
+          micBtn.textContent = "🎙️ Listening...";
+        }
+        statusEl.textContent =
+          currentPersona === "raphael"
+            ? "REPORT. VOICE INPUT ACTIVE..."
+            : "NOTICE. LISTENING FOR VOICE INPUT...";
+
+        let heardText = "";
+        try {
+          const res = await fetch(LISTEN_ENDPOINT, { method: "POST" });
+          if (res.ok) {
+            const data = await res.json();
+            heardText = String(data.text || "").trim();
+          }
+        } catch (_) {
+          heardText = "";
+        } finally {
+          isListening = false;
+          if (micBtn) {
+            micBtn.classList.remove("listening");
+            micBtn.textContent = "🎙️ Speak";
+          }
+        }
+
+        if (heardText) {
+          userInput.value = heardText;
+          sendMessage();
+        } else {
+          statusEl.textContent = getIdleStatusText();
+        }
       }
+
+      // Phase 3: Chant Annulment hands-free voice trigger (called by desktop.py on wake word)
+      window.triggerChantAnnulment = function triggerChantAnnulment() {
+        if (isListening || isThinking || isSpeaking) return;
+        startListening();
+      };
+
+      // Alt + S keyboard shortcut to start voice input anytime the HUD is focused
+      window.addEventListener("keydown", (e) => {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          startListening();
+        }
+      });
+
+      // Phase 3: Lightweight Parallel Processing alert polling (every 4s while visible)
+      let isPollingAlerts = false;
+      async function pollParallelAlerts() {
+        if (document.hidden || isPollingAlerts) return;
+        isPollingAlerts = true;
+        try {
+          const res = await fetch(PARALLEL_ALERTS_ENDPOINT);
+          if (!res.ok) return;
+          const data = await res.json();
+          const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+          for (const alert of alerts) {
+            const msg = String(alert.message || "").trim();
+            if (!msg) continue;
+            document.body.classList.add("chat-active");
+            messages.push({ role: "assistant", content: msg });
+            appendMessage("ai", msg);
+            if (voiceEnabled) {
+              await playTimerChime();
+              await speak(msg);
+            } else {
+              statusEl.textContent = msg;
+            }
+          }
+        } catch (_) {
+        } finally {
+          isPollingAlerts = false;
+        }
+      }
+      setInterval(pollParallelAlerts, 4000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) pollParallelAlerts();
+      });
 
       /* =====================================================================
          Great Sage Layered SVG + HTML5 Canvas Magic Circle Engine (60fps)
