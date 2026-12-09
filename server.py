@@ -1,12 +1,14 @@
 import asyncio
 import base64
+from contextlib import asynccontextmanager
 import ctypes
 from ctypes import wintypes
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import io
 import json
 import os
 import re
+import socket
 import subprocess
 import time
 from typing import Any, Optional
@@ -75,10 +77,17 @@ MAX_CAPTURED_CONTEXT_CHARS = 6_000
 MAX_ARCHIVE_ENTRIES = 50
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEMORY_FILE = os.path.join(BASE_DIR, "memory.json")
+TASKS_FILE = os.path.join(BASE_DIR, "tasks.json")
 BEFORE_SCREEN_CAPTURE = None
 AFTER_SCREEN_CAPTURE = None
 SUMMON_WINDOW_CALLBACK = None
+NOTIFY_CALLBACK = None
+CHANT_TOGGLE_CALLBACK = None
+CHANT_MIC_STATE_CALLBACK = None
+LISTEN_CALLBACK = None
 CAPTURED_CONTEXT = ""
+LAST_ACTIVE_PERSONA = "sage"
+PARALLEL_ALERTS: list[dict[str, Any]] = []
 LIVE_SCREEN_TRIGGERS = (
     "appraise my screen",
     "appraise screen",
@@ -148,7 +157,20 @@ LIVE_SEARCH_PATTERN = re.compile(
 URL_PATTERN = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 MD_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\((?:https?://|www\.)[^)]+\)")
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    worker = asyncio.create_task(_parallel_processing_loop())
+    try:
+        yield
+    finally:
+        worker.cancel()
+        try:
+            await worker
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(lifespan=lifespan)
 
 # Allow your localhost/great-sage page to call this server
 app.add_middleware(
@@ -176,6 +198,14 @@ class TTSRequest(BaseModel):
     voice: str = "en-US-AriaNeural"  # Calm, natural female neural voice
     rate: str = "-4%"                # Slightly measured, analytical pace
     pitch: str = "+2Hz"              # Clean, cool tone
+
+
+class ChantToggleRequest(BaseModel):
+    enabled: Optional[bool] = None
+
+
+class ChantMicStateRequest(BaseModel):
+    active: bool
 
 
 def extract_search_query(messages: list[dict[str, Any]]) -> tuple[str | None, bool]:
@@ -453,6 +483,16 @@ async def handle_command_skill(
         print("[Great Sage] Invoking Command (Diagnostics)")
         report = await asyncio.to_thread(_collect_system_diagnostics)
         return make_assistant_reply(report)
+
+    # a2) Chant Annulment (Hands-Free Wake Word toggle)
+    chant_res = try_chant_annulment_command(text, persona)
+    if chant_res is not None:
+        return chant_res
+
+    # a3) Parallel Processing (Reminders, Daily Schedules, Port & Process Watchers)
+    parallel_res = await try_parallel_processing_command(text, persona)
+    if parallel_res is not None:
+        return parallel_res
 
     # b) Spatial Motion — Audio Volume Control
     audio_res = await try_audio_volume_control(text, persona)
@@ -751,6 +791,465 @@ async def try_window_management(
 
     verb = {"minimize": "Minimized", "maximize": "Maximized", "focus": "Focused"}[action]
     return make_assistant_reply(f"{prefix} {verb} window: {info}.")
+
+
+# =====================================================================
+# Phase 3: Parallel Processing (Background Reminders & Watchers) + Chant
+# =====================================================================
+def load_parallel_tasks() -> list[dict[str, Any]]:
+    if not os.path.exists(TASKS_FILE):
+        return []
+    try:
+        with open(TASKS_FILE, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return []
+        data = json.loads(raw)
+        return [t for t in data if isinstance(t, dict)] if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_parallel_tasks(tasks: list[dict[str, Any]]) -> None:
+    try:
+        with open(TASKS_FILE, "w", encoding="utf-8") as f:
+            json.dump(tasks, f, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        print(f"[Great Sage] Parallel tasks write error ({type(exc).__name__}): {exc}")
+
+
+def _next_task_id(tasks: list[dict[str, Any]]) -> int:
+    return max((int(t.get("id", 0)) for t in tasks), default=0) + 1
+
+
+def _enqueue_parallel_alert(detail: str) -> None:
+    persona = LAST_ACTIVE_PERSONA
+    if persona == "raphael":
+        title = "Wisdom King Raphael — Parallel Processing"
+        msg = f"Report. Parallel Processing complete: {detail}"
+    else:
+        title = "Great Sage — Parallel Processing"
+        msg = f"Notice. Parallel Processing alert: {detail}"
+
+    print(f"[Great Sage] Parallel Processing Triggered: {detail}")
+    PARALLEL_ALERTS.append(
+        {
+            "title": title,
+            "message": msg,
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+        }
+    )
+    if len(PARALLEL_ALERTS) > 50:
+        del PARALLEL_ALERTS[:-50]
+
+    if callable(NOTIFY_CALLBACK):
+        try:
+            NOTIFY_CALLBACK(title, msg)
+        except Exception as exc:
+            print(f"[Great Sage] Notify callback error ({type(exc).__name__}): {exc}")
+
+
+def _is_local_port_open(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.35):
+            return True
+    except OSError:
+        return False
+
+
+def _is_process_running(proc_name: str) -> bool:
+    needle = proc_name.strip().lower()
+    if not needle:
+        return False
+    for proc in psutil.process_iter(["name"]):
+        try:
+            pname = (proc.info.get("name") or "").lower()
+            if pname == needle or pname == f"{needle}.exe":
+                return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    return False
+
+
+async def _parallel_processing_loop() -> None:
+    """Lightweight 2-second background scheduler for reminders, port watchers, and process watchers."""
+    while True:
+        try:
+            tasks = load_parallel_tasks()
+            if tasks:
+                now = datetime.now()
+                today_str = now.strftime("%Y-%m-%d")
+                hm_now = now.strftime("%H:%M")
+                changed = False
+                kept_tasks: list[dict[str, Any]] = []
+
+                for task in tasks:
+                    ttype = task.get("type")
+                    if ttype == "reminder_once":
+                        trigger_at_str = task.get("trigger_at", "")
+                        try:
+                            trigger_dt = datetime.fromisoformat(trigger_at_str)
+                        except ValueError:
+                            changed = True
+                            continue
+                        if now >= trigger_dt:
+                            _enqueue_parallel_alert(
+                                f"Reminder — {task.get('text', 'Scheduled event')}."
+                            )
+                            changed = True
+                            continue
+                        kept_tasks.append(task)
+
+                    elif ttype == "reminder_daily":
+                        target_hm = str(task.get("time_hm", ""))
+                        last_fired = str(task.get("last_fired_date", ""))
+                        if target_hm and last_fired != today_str and hm_now >= target_hm:
+                            _enqueue_parallel_alert(
+                                f"Daily reminder — {task.get('text', 'Scheduled event')}."
+                            )
+                            task["last_fired_date"] = today_str
+                            changed = True
+                        kept_tasks.append(task)
+
+                    elif ttype == "watch_port":
+                        port = int(task.get("port", 0))
+                        if port <= 0:
+                            changed = True
+                            continue
+                        is_online = await asyncio.to_thread(_is_local_port_open, port)
+                        prev_online = task.get("last_online")
+                        if prev_online is None:
+                            task["last_online"] = is_online
+                            changed = True
+                        elif bool(prev_online) != is_online:
+                            task["last_online"] = is_online
+                            changed = True
+                            state_word = "ONLINE" if is_online else "OFFLINE"
+                            _enqueue_parallel_alert(
+                                f"Local port {port} transitioned to {state_word}."
+                            )
+                        kept_tasks.append(task)
+
+                    elif ttype == "watch_process":
+                        pname = str(task.get("process_name", "")).strip()
+                        if not pname:
+                            changed = True
+                            continue
+                        running = await asyncio.to_thread(_is_process_running, pname)
+                        if running and not task.get("was_running"):
+                            task["was_running"] = True
+                            changed = True
+                            kept_tasks.append(task)
+                        elif not running and task.get("was_running"):
+                            _enqueue_parallel_alert(
+                                f"Monitored process '{pname}' has terminated."
+                            )
+                            changed = True
+                            continue
+                        else:
+                            kept_tasks.append(task)
+                    else:
+                        kept_tasks.append(task)
+
+                if changed:
+                    save_parallel_tasks(kept_tasks)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(f"[Great Sage] Parallel loop error ({type(exc).__name__}): {exc}")
+
+        await asyncio.sleep(2.0)
+
+
+def _parse_clock_time(hour_str: str, minute_str: str, ampm: Optional[str]) -> Optional[tuple[int, int]]:
+    hour = int(hour_str)
+    minute = int(minute_str)
+    if minute < 0 or minute > 59:
+        return None
+    if ampm:
+        meridiem = ampm.lower()
+        if hour < 1 or hour > 12:
+            return None
+        if meridiem == "pm" and hour != 12:
+            hour += 12
+        elif meridiem == "am" and hour == 12:
+            hour = 0
+    else:
+        if hour < 0 or hour > 23:
+            return None
+    return hour, minute
+
+
+def try_chant_annulment_command(
+    user_text: str, persona: str = "sage"
+) -> Optional[dict[str, Any]]:
+    cleaned = user_text.strip().rstrip("?.! ").lower()
+    target_state: Optional[bool] = None
+    if cleaned in {
+        "enable chant annulment",
+        "turn on chant annulment",
+        "chant annulment on",
+        "activate chant annulment",
+    }:
+        target_state = True
+    elif cleaned in {
+        "disable chant annulment",
+        "turn off chant annulment",
+        "chant annulment off",
+        "deactivate chant annulment",
+    }:
+        target_state = False
+
+    if target_state is None:
+        return None
+
+    prefix = "Confirmed." if persona == "raphael" else "Notice."
+    if not callable(CHANT_TOGGLE_CALLBACK):
+        return make_assistant_reply(
+            f"{prefix} Chant Annulment wake-word mode is only available in the Windows desktop app."
+        )
+    try:
+        res = CHANT_TOGGLE_CALLBACK(target_state)
+        enabled = bool(res.get("enabled")) if isinstance(res, dict) else bool(res)
+        if target_state and not enabled:
+            return make_assistant_reply(
+                f"{prefix} Chant Annulment could not initialize — verify microphone access and Vosk speech model."
+            )
+        state_word = "enabled" if enabled else "disabled"
+        return make_assistant_reply(
+            f"{prefix} Chant Annulment hands-free wake word {state_word}."
+        )
+    except Exception as exc:
+        return make_assistant_reply(
+            f"{prefix} Chant Annulment toggle error ({type(exc).__name__})."
+        )
+
+
+async def try_parallel_processing_command(
+    user_text: str, persona: str = "sage"
+) -> Optional[dict[str, Any]]:
+    text = user_text.strip()
+    cleaned = text.rstrip("?.! ")
+    lower = cleaned.lower()
+    prefix = _persona_prefix(persona)
+
+    # 1. List active parallel tasks
+    if lower in {
+        "list parallel tasks",
+        "active tasks",
+        "list tasks",
+        "/tasks",
+        "show parallel tasks",
+    }:
+        tasks = load_parallel_tasks()
+        if not tasks:
+            return make_assistant_reply(
+                f"{prefix} Parallel Processing currently has no active background tasks."
+            )
+        lines = []
+        for t in tasks:
+            tid = t.get("id")
+            ttype = t.get("type")
+            if ttype == "reminder_once":
+                lines.append(f"#{tid} [Reminder @ {t.get('trigger_at', '')[11:16]}]: {t.get('text')}")
+            elif ttype == "reminder_daily":
+                lines.append(f"#{tid} [Daily @ {t.get('time_hm')}]: {t.get('text')}")
+            elif ttype == "watch_port":
+                state_str = "ONLINE" if t.get("last_online") else "OFFLINE"
+                lines.append(f"#{tid} [Port Watcher : {t.get('port')} ({state_str})]")
+            elif ttype == "watch_process":
+                lines.append(f"#{tid} [Process Watcher : {t.get('process_name')}]")
+        return make_assistant_reply(
+            f"{prefix} Active Parallel Processing tasks:\n" + "\n".join(lines)
+        )
+
+    # 2. Cancel task by ID
+    m_cancel = re.match(r"^(?:cancel|remove|delete)\s+task\s+#?(\d+)$", lower)
+    if m_cancel:
+        target_id = int(m_cancel.group(1))
+        tasks = load_parallel_tasks()
+        kept = [t for t in tasks if int(t.get("id", -1)) != target_id]
+        if len(kept) == len(tasks):
+            return make_assistant_reply(
+                f"{prefix} Parallel Processing task #{target_id} was not found."
+            )
+        save_parallel_tasks(kept)
+        return make_assistant_reply(
+            f"{prefix} Parallel Processing task #{target_id} terminated."
+        )
+
+    # 3. Stop watching <target> (port or process)
+    m_stop_watch = re.match(r"^stop\s+watching\s+(.+)$", cleaned, flags=re.IGNORECASE)
+    if m_stop_watch:
+        target = m_stop_watch.group(1).strip().lower()
+        target_clean = re.sub(r"^(?:port|process)\s+", "", target).strip()
+        tasks = load_parallel_tasks()
+        kept = []
+        removed = 0
+        for t in tasks:
+            if t.get("type") == "watch_port" and str(t.get("port")) == target_clean:
+                removed += 1
+            elif (
+                t.get("type") == "watch_process"
+                and target_clean in str(t.get("process_name", "")).lower()
+            ):
+                removed += 1
+            else:
+                kept.append(t)
+        if removed == 0:
+            return make_assistant_reply(
+                f"{prefix} No active watcher matching '{target_clean}' was found."
+            )
+        save_parallel_tasks(kept)
+        return make_assistant_reply(
+            f"{prefix} Terminated {removed} Parallel Processing watcher(s) for '{target_clean}'."
+        )
+
+    # 4. Watch local port <port>
+    m_port = re.match(r"^watch\s+port\s+(\d{1,5})$", lower)
+    if m_port:
+        port = int(m_port.group(1))
+        if port < 1 or port > 65535:
+            return make_assistant_reply(f"{prefix} Invalid port number: {port}.")
+        online = await asyncio.to_thread(_is_local_port_open, port)
+        tasks = load_parallel_tasks()
+        tid = _next_task_id(tasks)
+        tasks.append(
+            {
+                "id": tid,
+                "type": "watch_port",
+                "port": port,
+                "last_online": online,
+                "created_at": datetime.now().isoformat(timespec="seconds"),
+            }
+        )
+        save_parallel_tasks(tasks)
+        state_word = "ONLINE" if online else "OFFLINE"
+        print(f"[Great Sage] Parallel Processing: Watching port {port} ({state_word})")
+        return make_assistant_reply(
+            f"{prefix} Parallel Processing task #{tid} assigned: monitoring local port {port} (currently {state_word})."
+        )
+
+    # 5. Watch Windows process <name>
+    m_proc = re.match(r"^watch\s+process\s+(.+)$", cleaned, flags=re.IGNORECASE)
+    if m_proc:
+        pname = m_proc.group(1).strip()
+        running = await asyncio.to_thread(_is_process_running, pname)
+        tasks = load_parallel_tasks()
+        tid = _next_task_id(tasks)
+        tasks.append(
+            {
+                "id": tid,
+                "type": "watch_process",
+                "process_name": pname,
+                "was_running": running,
+                "created_at": datetime.now().isoformat(timespec="seconds"),
+            }
+        )
+        save_parallel_tasks(tasks)
+        state_note = "currently active" if running else "awaiting launch"
+        print(f"[Great Sage] Parallel Processing: Watching process {pname}")
+        return make_assistant_reply(
+            f"{prefix} Parallel Processing task #{tid} assigned: monitoring process '{pname}' ({state_note})."
+        )
+
+    # 6. Daily reminder at HH:MM [AM/PM] to <text>
+    m_daily = re.match(
+        r"^daily\s+reminder\s+at\s+(\d{1,2}):(\d{2})\s*(am|pm)?\s+(?:to\s+|for\s+)?(.+)$",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    if m_daily:
+        parsed = _parse_clock_time(m_daily.group(1), m_daily.group(2), m_daily.group(3))
+        if not parsed:
+            return make_assistant_reply(f"{prefix} Invalid time format specified.")
+        hour, minute = parsed
+        time_hm = f"{hour:02d}:{minute:02d}"
+        reminder_text = m_daily.group(4).strip()
+        tasks = load_parallel_tasks()
+        tid = _next_task_id(tasks)
+        tasks.append(
+            {
+                "id": tid,
+                "type": "reminder_daily",
+                "time_hm": time_hm,
+                "text": reminder_text,
+                "last_fired_date": "",
+                "created_at": datetime.now().isoformat(timespec="seconds"),
+            }
+        )
+        save_parallel_tasks(tasks)
+        print(f"[Great Sage] Parallel Processing: Daily reminder #{tid} at {time_hm}")
+        return make_assistant_reply(
+            f"{prefix} Daily Parallel Processing reminder #{tid} scheduled for {time_hm}: {reminder_text}."
+        )
+
+    # 7. One-time reminder at HH:MM [AM/PM] to <text>
+    m_at = re.match(
+        r"^remind\s+me\s+at\s+(\d{1,2}):(\d{2})\s*(am|pm)?\s+(?:to\s+|for\s+)?(.+)$",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    if m_at:
+        parsed = _parse_clock_time(m_at.group(1), m_at.group(2), m_at.group(3))
+        if not parsed:
+            return make_assistant_reply(f"{prefix} Invalid time format specified.")
+        hour, minute = parsed
+        now = datetime.now()
+        target_dt = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if target_dt <= now:
+            target_dt += timedelta(days=1)
+        reminder_text = m_at.group(4).strip()
+        tasks = load_parallel_tasks()
+        tid = _next_task_id(tasks)
+        tasks.append(
+            {
+                "id": tid,
+                "type": "reminder_once",
+                "trigger_at": target_dt.isoformat(timespec="seconds"),
+                "text": reminder_text,
+                "created_at": now.isoformat(timespec="seconds"),
+            }
+        )
+        save_parallel_tasks(tasks)
+        print(f"[Great Sage] Parallel Processing: Reminder #{tid} at {target_dt.strftime('%H:%M')}")
+        return make_assistant_reply(
+            f"{prefix} Parallel Processing reminder #{tid} scheduled for {target_dt.strftime('%I:%M %p').lstrip('0')}: {reminder_text}."
+        )
+
+    # 8. Persistent relative reminder: "remind me in <N> minutes/hours to <text>"
+    m_in = re.match(
+        r"^remind\s+me\s+in\s+(\d+)\s*(hours?|hrs?|h|minutes?|mins?|m)\s+(?:to\s+|for\s+)?(.+)$",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    if m_in:
+        val = int(m_in.group(1))
+        unit = m_in.group(2).lower()
+        seconds = val * 3600 if unit.startswith("h") else val * 60
+        seconds = max(60, min(86400 * 7, seconds))
+        reminder_text = m_in.group(3).strip()
+        now = datetime.now()
+        target_dt = now + timedelta(seconds=seconds)
+        tasks = load_parallel_tasks()
+        tid = _next_task_id(tasks)
+        tasks.append(
+            {
+                "id": tid,
+                "type": "reminder_once",
+                "trigger_at": target_dt.isoformat(timespec="seconds"),
+                "text": reminder_text,
+                "created_at": now.isoformat(timespec="seconds"),
+            }
+        )
+        save_parallel_tasks(tasks)
+        readable = _format_duration_readable(seconds)
+        print(f"[Great Sage] Parallel Processing: Reminder #{tid} in {readable}")
+        return make_assistant_reply(
+            f"{prefix} Parallel Processing reminder #{tid} scheduled in {readable}: {reminder_text}."
+        )
+
+    return None
 
 
 def apply_appraisal_attachment(
@@ -1108,10 +1607,57 @@ async def api_clear_captured_context():
     return {"status": "cleared"}
 
 
+@app.get("/parallel/alerts")
+async def get_parallel_alerts():
+    alerts = list(PARALLEL_ALERTS)
+    PARALLEL_ALERTS.clear()
+    return {"alerts": alerts}
+
+
+@app.post("/chant/toggle")
+async def api_toggle_chant(req: ChantToggleRequest | None = None):
+    if not callable(CHANT_TOGGLE_CALLBACK):
+        return {"enabled": False, "available": False}
+    desired = req.enabled if req is not None else None
+    try:
+        res = CHANT_TOGGLE_CALLBACK(desired)
+        if isinstance(res, dict):
+            return res
+        return {"enabled": bool(res), "available": True}
+    except Exception:
+        return {"enabled": False, "available": False}
+
+
+@app.post("/chant/mic-state")
+async def api_chant_mic_state(req: ChantMicStateRequest):
+    if callable(CHANT_MIC_STATE_CALLBACK):
+        try:
+            await asyncio.to_thread(CHANT_MIC_STATE_CALLBACK, req.active)
+        except Exception as exc:
+            print(f"[Great Sage] Mic state hand-off error ({type(exc).__name__}): {exc}")
+    return {"active": req.active}
+
+
+@app.post("/listen")
+async def api_listen_voice():
+    if not callable(LISTEN_CALLBACK):
+        return {"text": "", "reason": "desktop_only"}
+    try:
+        result = await asyncio.to_thread(LISTEN_CALLBACK)
+        if isinstance(result, dict):
+            return result
+        return {"text": str(result or "").strip()}
+    except Exception as exc:
+        print(f"[Great Sage] /listen error ({type(exc).__name__}): {exc}")
+        return {"text": "", "reason": "error"}
+
+
 @app.post("/chat")
 async def chat(req: ChatRequest):
+    global LAST_ACTIVE_PERSONA
     messages = [dict(m) for m in req.messages]
     persona = "raphael" if (req.persona or "").strip().lower() == "raphael" else "sage"
+    LAST_ACTIVE_PERSONA = persona
     system_prompt = (
         RAPHAEL_SYSTEM_PROMPT if persona == "raphael" else GREAT_SAGE_SYSTEM_PROMPT
     )

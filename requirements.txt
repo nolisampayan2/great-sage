@@ -13,3 +13,6 @@ pystray
 pynput
 pycaw
 pyperclip
+vosk
+sounddevice
+numpy
