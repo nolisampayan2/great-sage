@@ -1,26 +1,74 @@
-# Great Sage — Local AI Assistant
+# Great Sage / Wisdom King Raphael — Windows Desktop AI Assistant
 
-A local, anime-inspired AI assistant (*Great Sage / Raphael*) featuring a deep-space starfield UI, an interactive layered HTML5 Canvas + SVG golden magic circle, real-time audio-reactive voice resonance, and a resilient multi-provider LLM backend with live web search, file/screenshot appraisal, persistent memory, and local Windows PC controls.
+A lightweight, CPU-friendly native Windows desktop AI assistant inspired by *That Time I Got Reincarnated as a Slime (Tensura)*. Built with a dual-persona animated Canvas/SVG HUD, offline wake-word activation, real-time voice resonance, multi-provider LLM fallback, live screen & document appraisal, long-term memory, background watchers, and native Windows OS controls.
 
 ---
 
-## Architecture & Tech Stack
+## Native Windows Desktop Integration
 
-### Frontend (`index.html`)
-- **Zero-framework single-file UI:** Vanilla HTML, CSS, and JavaScript with no external image assets.
-- **Layered Magic Circle & Cosmic Void:** Procedural SVG concentric rune rings + glowing golden-white dodecagon core sandwiched between dual HTML5 Canvases (`#orbCanvasBack` / `#orbCanvasFront`) over a 3-layer animated space starfield (`#bgCanvas`) with shooting stars and golden HUD framing.
-- **Hero ↔ Chat Transition:** Enlarged, centered hero orb on load that smoothly glides and docks to the top (`chat-active`) on first message, with a borderless anime subtitle feed (`Notice.` / `Answer.` / `Report.` gold keyword highlighting + markdown rendering) and a frosted glass pill input bar.
-- **Web Audio API & Voice Input:**
-  - `AnalyserNode` (`fftSize = 256`) sampled pre-reverb for real-time **Voice Resonance** orb pulsing.
-  - Synthesized stereo `ConvolverNode` reverb (~18% wet mix) for an ethereal vocal acoustic space.
-  - Synthesized 3-harmonic Web Audio bell chime when countdown timers complete.
-  - Browser Web Speech API (`SpeechRecognition`) for microphone input (`🎙️ Speak`), plus automatic `window.speechSynthesis` fallback if the local TTS server is offline.
-- **Inline SVG Favicon:** High-contrast `64×64` obsidian-and-gold magic circle data URI in `<head>`.
+- **Zero-XAMPP Native Window (`desktop.py` + `pywebview`):** Runs FastAPI locally on `127.0.0.1:8000` and serves `index.html` inside a sleek dark-backdrop (`#07080f`) desktop window with zero white startup flash.
+- **DPI-Aware Floating HUD & Workspace Toggle:** Automatically enables Windows DPI awareness (`SetProcessDpiAwareness`) and centers against the usable desktop work area (`SPI_GETWORKAREA`, excluding the taskbar). Summons as a compact always-on-top floating HUD (`680×460`) and expands cleanly to `1120×760` (or full-screen maximize with DPR-aware starfield redistribution) via the top-right **Expand / Compact** button.
+- **System Tray Mode (`pystray`):** Closing the window (`X`) minimizes quietly to the Windows system tray while keeping timers, watchers, and the backend running. Right-click the tray icon for **Summon Great Sage (Ctrl+Alt+G)**, **Hide to Tray**, **Chant Annulment: ON / OFF**, and **Quit Great Sage**.
+- **Custom Multi-Size Branding (`great_sage.ico` & `GreatSage.bat`):** Multi-resolution `16px–256px` golden magic-circle icon applied to the title bar, taskbar (`WM_SETICON`), and tray, paired with a silent one-click `GreatSage.bat` (`pythonw desktop.py`) launcher.
+- **Single-Instance Mutex Lock:** Acquires a named Windows mutex (`Local\GreatSageDesktopSingleInstanceMutex`) on startup so Great Sage never spawns duplicate hotkey listeners or windows; re-launching automatically wakes the active instance via `GET /summon`.
 
-### Backend (`server.py`)
-- **Server:** Python + FastAPI + Uvicorn (`http://127.0.0.1:8000`).
-- **Neural TTS (`POST /tts`):** Microsoft Edge-TTS (`en-US-AriaNeural`, `rate="-4%"`, `pitch="+2Hz"`) streamed as `audio/mpeg`, with automatic URL/markdown stripping for natural speech.
-- **Automatic Multi-Provider LLM Fallback (`POST /chat`):** Requests route through an ordered OpenAI-compatible provider chain (25s timeout per provider), automatically failing over on HTTP `429`, `5xx`, or network/timeout errors:
+---
+
+## Core & Evolved Skills
+
+### 1. Evolution: Wisdom King Raphael (Dual-Persona UI & Prompt)
+Persisted in `localStorage`, complete with a ~3.5-second animated anime transformation sequence (overdrive ring spin, status glitch readouts, expanding white-gold shockwave flash, and spoken *Voice of the World* announcement).
+
+| Form | Visual Aesthetic | Persona Style |
+| --- | --- | --- |
+| **Great Sage** *(Default)* | Deep obsidian `#050a0c`, emerald-teal (`#10b981`) & ice-cyan (`#67e8f9`) nebula glow, 3D tilted white/cyan gyroscope orbital rings, rotating hexagon frame, and 18 floating holographic data windows. | Calm, polite, analytical (`"Notice."`, `"Affirmative."`, `"Answer."`). |
+| **Wisdom King Raphael** *(Evolved)* | Deep obsidian `#08060c`, warm gold (`#f5c84c`) & crimson-gold (`#ef4444` / `#dc2626`) overdrive aura, rotating golden runic SVG magic circle with 36 arcane glyphs and 12-sided dodecagon core. | Sovereign, razor-sharp, hyper-tactical, subtly protective (`"Report."`, `"Confirmed."`). |
+
+- **Commands:** `"evolve"`, `"evolve to raphael"`, `"awaken raphael"`, `"wisdom king raphael"` → evolve; `"revert to great sage"`, `"return to great sage"` → revert.
+
+### 2. Thought Acceleration (Instant Highlight Context)
+Highlight any text, error message, or code snippet in any Windows app and press **`Ctrl + Alt + G`**:
+- Great Sage quietly copies the highlighted text (capped at `6,000` characters) without overwriting your clipboard, restores your previous clipboard automatically, and displays a dismissible **`Thought Acceleration: Captured [N chars]`** pill above the input bar.
+- Submitting your next message automatically injects `[Highlighted Context]` into the prompt and clears the pill.
+
+### 3. Spatial Motion (Windows Audio, Media & Window Control)
+Executed locally with zero LLM calls and persona-styled confirmations:
+
+| Category | Example Commands | Implementation |
+| --- | --- | --- |
+| **System Volume & Mute** | `"volume 40"`, `"set volume to 75"`, `"volume up"`, `"volume down"`, `"mute"`, `"unmute"` | `pycaw` (`AudioUtilities.GetSpeakers().EndpointVolume`) |
+| **Media Playback Keys** | `"pause music"`, `"play music"`, `"pause video"`, `"resume media"`, `"next track"`, `"skip song"`, `"previous track"` | Win32 `keybd_event` (`0xB3`, `0xB0`, `0xB1`) |
+| **Window Management** | `"minimize chrome"`, `"maximize vs code"`, `"focus spotify"`, `"switch to file explorer"`, `"focus paint"` | Win32 `EnumWindows` + `ShowWindow` + `SetForegroundWindow` |
+
+### 4. Parallel Processing (Background Reminders & Watchers)
+A lightweight 2-second `asyncio` background loop persisted in `tasks.json` that delivers Windows tray toast notifications (`tray_icon.notify`), chat alerts, a synthesized Web Audio bell chime, and spoken announcements via `/tts`:
+
+| Task Type | Example Commands |
+| --- | --- |
+| **Timed Reminders** | `"remind me in 10 minutes to check the build"`, `"remind me at 9:30 PM to push code"` |
+| **Daily Reminders** | `"daily reminder at 8:00 AM to review tasks"` |
+| **Local Port Watcher** | `"watch port 3000"` *(alerts on ONLINE ↔ OFFLINE transitions)* |
+| **Process Watcher** | `"watch process node.exe"` *(alerts when the process terminates)* |
+| **Manage Tasks** | `"list parallel tasks"` / `"active tasks"`, `"cancel task <id>"`, `"stop watching <target>"` |
+
+### 5. Chant Annulment & Python Voice Pipeline
+- **Offline Custom Wake Word (`vosk`):** Runs `vosk.Model(lang="en-us")` with a fast, low-CPU restricted grammar listening at your microphone's native sample rate (resampled to `16000 Hz` via `numpy.interp`) for **`"Great Sage"`**, **`"Hey Sage"`**, **`"Raphael"`**, or **`"Wisdom King"`**. Toggleable anytime from the system tray or chat (`"enable chant annulment"` / `"disable chant annulment"`).
+- **Silence-Aware Recording & Auto-Submit (`POST /listen`):** Captures audio via `sounddevice`, calibrates ambient noise, auto-stops after `1.25s` of silence, transcribes via **Groq Whisper (`whisper-large-v3-turbo`)** with instant **offline `vosk`** fallback, and auto-submits the transcribed prompt.
+- **Voice Resonance & Echo Lock:** Streams **Edge-TTS (`en-US-AriaNeural`)** through a Web Audio API `AnalyserNode` + stereo `ConvolverNode` reverb so the orb pulses in sync with her syllables, while locking the wake-word mic during thinking/speaking with a `1.2s` post-speech echo cooldown so she never interrupts herself.
+
+### 6. All of Creation, Appraisal, Archive & Command
+| Skill | Capabilities & Example Commands |
+| --- | --- |
+| **All of Creation** *(Live Web Search)* | Async `ddgs` search triggered automatically by live-info keywords (`latest`, `news`, `weather`, `today`, `price`, `score`, `2026`, etc.) or explicitly via `/search <query>`. |
+| **Appraisal** *(Vision, Docs & Live Screen)* | Drag & drop, paperclip upload, or `Ctrl+V` paste for images (`.png`/`.jpg`/`.webp`), PDFs (`pypdf`), and code/text files (up to 5 MB). Say **`"appraise my screen"`** or **`/screen`** to automatically hide the HUD (`0.4s`), capture an unobstructed desktop screenshot, and analyze it via vision AI. |
+| **Archive** *(Long-Term Memory)* | Local `memory.json` (up to 50 deduplicated facts) injected across all LLM providers. Commands: `"remember ..."`, `"/remember ..."`, `"don't forget ..."`, `"/memories"`, `"/forget <keyword>"`, `"/clear-archive"`, plus quiet auto-capture of short personal facts. |
+| **Command** *(Diagnostics, Launcher & Timers)* | Hardware diagnostics (`"/status"`, `"pc stats"`, `"battery"`), safe whitelisted app/site launcher (`"open vscode"`, `"open chrome"`, `"open terminal"`, `"open github"`, `"open youtube"`, `"open calculator"`, `"open notepad"`, `"open task manager"`, `"open explorer"`), and spoken countdown timers (`"/timer 5m coffee"`, `"set a 10 second timer"`, `"/cancel-timers"`) with a live monospace `COUNTDOWN:` HUD. |
+
+---
+
+## Multi-Provider LLM Fallback
+
+All chat requests route through `server.py` with automatic failover on HTTP `429`, `5xx`, or timeouts (`25s` per provider):
 
 | Priority | Provider | Model | Vision Support |
 | --- | --- | --- | --- |
@@ -30,102 +78,40 @@ A local, anime-inspired AI assistant (*Great Sage / Raphael*) featuring a deep-s
 
 ---
 
-## Unique Skills & Command Reference
+## Keyboard Shortcuts
 
-### 1. Voice Resonance
-| Control / Feature | Behavior |
-| --- | --- |
-| `Voice: ON / OFF` | Toggles Edge-TTS playback and cancels active speech immediately when turned off. |
-| `🎙️ Speak` | Captures spoken prompts via Chrome/Edge Web Speech API and submits automatically. |
-| Real-Time Audio Reactivity | Core scale (+0%–12%), halo glow, light beams, and ring energy pulse in sync with spoken syllables. |
-
-### 2. All of Creation (Live Web Search)
-Powered by `ddgs` (async via `asyncio.to_thread`, 8s timeout, safe fallback if unavailable).
-
-| Trigger | Example |
-| --- | --- |
-| Explicit slash command | `/search latest FastAPI release` |
-| Automatic live-info keywords | Messages containing `latest`, `news`, `weather`, `today`, `price`, `current`, `score`, `who won`, `2026`, `search`, `look up`, `forecast`, `trending`, etc. |
-
-### 3. Appraisal (Vision & Document Analysis)
-Attach files up to **5 MB** via **Drag & Drop** anywhere onto the window, the **paperclip button** in the input bar, or **`Ctrl+V` clipboard paste** for screenshots. Submitting an attachment with an empty text box automatically sends `"Appraise this."`.
-
-| Target Type | Supported Formats | Processing Path |
+| Shortcut | Scope | Action |
 | --- | --- | --- |
-| Images & Screenshots | `.png`, `.jpg`, `.jpeg`, `.webp` | Multimodal `image_url` routed directly to vision providers (**Google AI Studio `gemini-3.5-flash-lite`** → **OpenRouter `openrouter/free`**). |
-| PDF Documents | `.pdf` | Text extracted via `pypdf.PdfReader` (truncated safely to 12,000 chars) and analyzed by the normal provider chain. |
-| Code & Text Files | `.py`, `.js`, `.ts`, `.html`, `.css`, `.json`, `.md`, `.txt`, `.csv`, `.yaml`, `.sql`, `.log`, etc. | UTF-8 decoded (truncated safely to 12,000 chars) and analyzed by the normal provider chain. |
-
-### 4. Archive (Long-Term Memory)
-Stored locally in `memory.json` (deduplicated, capped at 50 entries) and injected as system context across Groq, Google AI Studio, and OpenRouter. Direct Archive commands execute locally with zero API calls.
-
-| Action | Triggers / Examples |
-| --- | --- |
-| Save fact | `/remember ...`, `remember ...`, `remember that ...`, `remember: ...`, `please remember ...`, `don't forget ...`, `save to archive: ...` (non-questions) |
-| Auto-capture | Quietly records short (`<= 180` chars) non-question statements starting with `my name is `, `call me `, `i am building `, `i'm building `, `im building `, `i am working on `, `i'm working on `, `im working on `, `my project is `, `my current project is `, `my tech stack is `, `i prefer ` |
-| List memories | `/memories`, `/archive`, `what do you remember`, `list memories`, `show archive`, `check archive` |
-| Forget by keyword | `/forget <keyword>`, `forget <keyword>`, `forget about <keyword>`, `remove from archive <keyword>` |
-| Wipe Archive | `/clear-archive`, `clear archive`, `wipe archive` |
-
-### 5. Command (PC Control, System Diagnostics & Spoken Timers)
-Executed locally with zero LLM calls when matched.
-
-| Sub-Skill | Triggers / Examples | Behavior |
-| --- | --- | --- |
-| **System Diagnostics** | `/status`, `pc status`, `pc stats`, `system status`, `check cpu`, `check ram`, `cpu usage`, `ram usage`, `battery` | Reports live CPU load, RAM usage, `C:` drive usage, and battery status via `psutil`. |
-| **Spoken Timers** | `/timer 10s stretch`, `set a 5 minute timer for coffee`, `set timer for 1 hour 30 minutes`, `timer 30 seconds`, `remind me in 2 minutes to check the build` | Waits for Great Sage's initialization speech to finish, displays a live monospace `COUNTDOWN:` HUD beneath `.status`, plays a synthesized Web Audio chime at `00:00`, and announces completion aloud. |
-| **Cancel Timers** | `/cancel-timers`, `cancel timer`, `cancel timers` | Terminates all active countdowns and hides the countdown HUD. |
-| **Safe App & Site Launcher** | `/open <target>`, `open <target>`, `launch <target>` | Launches only approved Windows apps/sites from `LAUNCH_WHITELIST` (unlisted `open` prompts safely fall through to chat). |
-
-**Approved `LAUNCH_WHITELIST` Targets:**
-
-| Command Target | Action |
-| --- | --- |
-| `vscode`, `vs code` | Launches VS Code (`code`) |
-| `chrome` | Launches Google Chrome (`start chrome`) |
-| `calculator`, `calc` | Launches Windows Calculator (`calc.exe`) |
-| `notepad` | Launches Notepad (`notepad.exe`) |
-| `task manager` | Launches Task Manager (`taskmgr.exe`) |
-| `file explorer`, `explorer` | Launches File Explorer (`explorer.exe`) |
-| `terminal`, `powershell` | Launches Windows Terminal (`wt.exe`, falls back to `powershell.exe`) |
-| `github` | Opens `https://github.com` |
-| `youtube` | Opens `https://www.youtube.com` |
+| **`Ctrl + Alt + G`** | Global (any Windows app) | Summons the centered floating HUD (and captures any highlighted text via Thought Acceleration), or hides Great Sage back to the system tray if already visible. |
+| **`Alt + S`** | While HUD is focused | Starts silence-aware Python voice capture and auto-submits the transcribed request. |
+| **`Ctrl + V`** | While HUD is focused | Pastes a screenshot or file from the clipboard directly into Appraisal. |
 
 ---
 
-## Windows Desktop App Mode
+## Tech Stack
 
-Great Sage includes a native Windows desktop mode (`desktop.py` + `GreatSage.bat`) powered by `pywebview`, `pystray`, `pynput`, and `pillow` — **no XAMPP or external web server required**.
-
-- **One-Click Launch (`GreatSage.bat`):** Double-click `GreatSage.bat` (or pin a shortcut to your desktop/taskbar) to launch Great Sage cleanly with no console window, complete with the custom multi-size golden `great_sage.ico` window, taskbar, and tray icon.
-- **Global Summon Hotkey (`Ctrl + Alt + G`):** Press **`Ctrl + Alt + G`** from any app to summon Great Sage as a centered, always-on-top compact floating Magic-Circle HUD (`680×460`). Press **`Ctrl + Alt + G`** again to hide her back to the tray.
-- **`Expand` / `Compact` Toggle:** Click the top-right **Expand** button inside the desktop HUD to switch between the compact floating HUD (`680×460`) and a full workspace window (`1120×760`), or use Windows' native maximize button (`□`).
-- **Background System Tray Mode:** Clicking the window's `X` button hides Great Sage quietly to the Windows system tray while keeping timers and the local backend running. Click the golden tray icon to summon, or right-click → **Quit Great Sage** to exit completely.
-- **Live Screen Appraisal (`appraise my screen` / `/screen`):** Ask *"appraise my screen"*, *"what's on my screen"*, *"look at my screen"*, or `/screen` — Great Sage automatically hides her HUD for `0.4s`, captures an unobstructed screenshot of whatever app is behind her, pops back up, and analyzes it with vision AI (Google AI Studio → OpenRouter).
+- **Backend & Desktop Runtime:** Python 3.10+, FastAPI, Uvicorn, `httpx`, `python-dotenv`, `pywebview`, `pystray`, `pynput`, `pillow`, `psutil`, `pycaw`, `pyperclip`
+- **Speech & Audio:** `vosk` (offline wake word & fallback STT), `sounddevice`, `numpy`, Groq Whisper (`whisper-large-v3-turbo`), `edge-tts` (`en-US-AriaNeural`), Web Audio API (`AnalyserNode` + stereo `ConvolverNode`)
+- **Search & Documents:** `ddgs` (live web search), `pypdf` (PDF text extraction)
+- **Frontend:** Vanilla HTML/CSS/JS, layered HTML5 Canvas + procedural SVG magic circle & 3D gyroscope, DPR-aware 3-layer cosmic starfield
 
 ---
 
-## Setup & Running Locally
+## Installation & Local Setup
 
-### Prerequisites
-- **Python 3.10+**
-- **Desktop Mode:** No web server needed (`server.py` serves `index.html` directly at `http://127.0.0.1:8000/`).
-- **Optional Browser Mode:** XAMPP (Apache) or any local static server if you prefer opening `http://localhost/great-sage/` in Chrome/Edge.
-
-### Step-by-Step Setup
 1. **Clone the repository:**
    ```bash
    git clone https://github.com/nolisampayan2/great-sage.git
    cd great-sage
    ```
 
-2. **Install Python dependencies** (includes `fastapi`, `uvicorn`, `httpx`, `python-dotenv`, `edge-tts`, `ddgs`, `pypdf`, `psutil`, `pydantic`, `pywebview`, `pillow`, `pystray`, and `pynput`):
+2. **Install Python dependencies:**
    ```bash
    pip install -r requirements.txt
    ```
 
 3. **Configure API keys:**
-   Copy `.env.example` to `.env` and fill in at least one provider key (adding all three enables full automatic fallback + vision/screen appraisal):
+   Copy `.env.example` to `.env` and add your keys (`GROQ_API_KEY` powers primary chat + fast Whisper voice transcription; `GEMINI_API_KEY` and `OPENROUTER_API_KEY` enable automatic fallback and vision/screen appraisal):
    ```env
    GROQ_API_KEY=your_groq_api_key_here
    GEMINI_API_KEY=your_google_ai_studio_api_key_here
@@ -133,15 +119,13 @@ Great Sage includes a native Windows desktop mode (`desktop.py` + `GreatSage.bat
    ```
 
 4. **Launch Great Sage:**
-   - **Windows Desktop App (Recommended):** Double-click `GreatSage.bat` or run:
-     ```bash
-     python desktop.py
-     ```
-   - **Browser Mode:** Run `python server.py` and open `http://127.0.0.1:8000/` (or `http://localhost/great-sage/` via XAMPP).
+   - **Windows Desktop App (Recommended):** Double-click `GreatSage.bat` (or pin a shortcut to your desktop/taskbar), or run `python desktop.py`.
+   - **Optional Browser Mode:** Run `python server.py` and open `http://127.0.0.1:8000/`.
 
 ---
 
 ## Privacy & Security
-- **API keys stay on the backend:** `index.html` never holds or transmits API keys; all LLM requests are proxied through `server.py`.
-- **Git-ignored secrets & personal data:** Both `.env` (API keys) and `memory.json` (your personal Archive entries) are excluded in `.gitignore` so they are never tracked or pushed to GitHub.
-- **Strict launcher whitelist:** The `Command` launcher only executes entries explicitly defined in `LAUNCH_WHITELIST` inside `server.py`.
+
+- **Local-only secrets and personal data:** `.env` (API keys), `memory.json` (Archive long-term memory), and `tasks.json` (Parallel Processing reminders & watchers) are all excluded via `.gitignore` and never committed to GitHub.
+- **No frontend key exposure:** All LLM and Whisper requests are proxied locally through `server.py` / `desktop.py`.
+- **Whitelisted OS launcher:** `open <app>` only launches explicitly approved entries in `LAUNCH_WHITELIST` inside `server.py`.
