@@ -2,7 +2,6 @@ import asyncio
 import base64
 from contextlib import asynccontextmanager
 import ctypes
-from ctypes import wintypes
 from datetime import date, datetime, timedelta
 import io
 import json
@@ -14,16 +13,25 @@ import time
 from typing import Any, Optional
 import webbrowser
 
+try:
+    from ctypes import wintypes
+except Exception:
+    wintypes = None
+
 from ddgs import DDGS
 import edge_tts
 import httpx
-import psutil
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from pypdf import PdfReader
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
 
 try:
     from PIL import Image, ImageGrab
@@ -39,6 +47,8 @@ except ImportError:
     AudioUtilities = None
 
 load_dotenv()
+
+IS_VERCEL = os.getenv("VERCEL") == "1"
 
 PROVIDERS = [
     {
@@ -76,8 +86,9 @@ MAX_ATTACHMENT_CHARS = 12_000
 MAX_CAPTURED_CONTEXT_CHARS = 6_000
 MAX_ARCHIVE_ENTRIES = 50
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MEMORY_FILE = os.path.join(BASE_DIR, "memory.json")
-TASKS_FILE = os.path.join(BASE_DIR, "tasks.json")
+STORAGE_DIR = "/tmp" if IS_VERCEL else BASE_DIR
+MEMORY_FILE = os.path.join(STORAGE_DIR, "memory.json")
+TASKS_FILE = os.path.join(STORAGE_DIR, "tasks.json")
 BEFORE_SCREEN_CAPTURE = None
 AFTER_SCREEN_CAPTURE = None
 SUMMON_WINDOW_CALLBACK = None
@@ -159,15 +170,18 @@ MD_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\((?:https?://|www\.)[^)]+\)")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    worker = asyncio.create_task(_parallel_processing_loop())
+    worker = None
+    if not IS_VERCEL:
+        worker = asyncio.create_task(_parallel_processing_loop())
     try:
         yield
     finally:
-        worker.cancel()
-        try:
-            await worker
-        except asyncio.CancelledError:
-            pass
+        if worker is not None:
+            worker.cancel()
+            try:
+                await worker
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(lifespan=lifespan)
@@ -329,7 +343,19 @@ LAUNCH_WHITELIST: dict[str, tuple[str, Any]] = {
 }
 
 
+def _web_demo_desktop_only_reply(persona: str = "sage") -> dict[str, Any]:
+    if persona == "raphael":
+        return make_assistant_reply(
+            "Report. Desktop hardware interface unavailable in Web Demo mode."
+        )
+    return make_assistant_reply(
+        "Notice. This skill requires the local Windows Desktop client. View the full desktop release on GitHub."
+    )
+
+
 def _collect_system_diagnostics() -> str:
+    if psutil is None:
+        return "Notice. System diagnostics require psutil on the local desktop host."
     cpu = psutil.cpu_percent(interval=0.3)
     mem = psutil.virtual_memory()
     used_gb = mem.used / (1024**3)
@@ -480,6 +506,8 @@ async def handle_command_skill(
 
     # a) System Diagnostics
     if normalized == "/status" or any(t in lower for t in DIAGNOSTICS_TRIGGERS[1:]):
+        if IS_VERCEL:
+            return _web_demo_desktop_only_reply(persona)
         print("[Great Sage] Invoking Command (Diagnostics)")
         report = await asyncio.to_thread(_collect_system_diagnostics)
         return make_assistant_reply(report)
@@ -614,6 +642,9 @@ async def try_audio_volume_control(
     if not action:
         return None
 
+    if IS_VERCEL:
+        return _web_demo_desktop_only_reply(persona)
+
     print(f"[Great Sage] Invoking Spatial Motion (Audio): {action} {value if value is not None else ''}".strip())
     ok, result = await asyncio.to_thread(_adjust_system_volume_sync, action, value)
     prefix = _persona_prefix(persona)
@@ -672,6 +703,9 @@ def try_media_control(user_text: str, persona: str = "sage") -> Optional[dict[st
 
     if vk is None:
         return None
+
+    if IS_VERCEL:
+        return _web_demo_desktop_only_reply(persona)
 
     print(f"[Great Sage] Invoking Spatial Motion (Media): {cleaned}")
     try:
@@ -780,6 +814,9 @@ async def try_window_management(
     if not target:
         return None
 
+    if IS_VERCEL:
+        return _web_demo_desktop_only_reply(persona)
+
     print(f"[Great Sage] Invoking Spatial Motion (Window): {action} {target}")
     ok, info = await asyncio.to_thread(_control_window_sync, action, target)
     prefix = _persona_prefix(persona)
@@ -858,6 +895,8 @@ def _is_local_port_open(port: int) -> bool:
 
 
 def _is_process_running(proc_name: str) -> bool:
+    if psutil is None:
+        return False
     needle = proc_name.strip().lower()
     if not needle:
         return False
@@ -1003,6 +1042,9 @@ def try_chant_annulment_command(
     if target_state is None:
         return None
 
+    if IS_VERCEL:
+        return _web_demo_desktop_only_reply(persona)
+
     prefix = "Confirmed." if persona == "raphael" else "Notice."
     if not callable(CHANT_TOGGLE_CALLBACK):
         return make_assistant_reply(
@@ -1133,6 +1175,8 @@ async def try_parallel_processing_command(
     # 5. Watch Windows process <name>
     m_proc = re.match(r"^watch\s+process\s+(.+)$", cleaned, flags=re.IGNORECASE)
     if m_proc:
+        if IS_VERCEL:
+            return _web_demo_desktop_only_reply(persona)
         pname = m_proc.group(1).strip()
         running = await asyncio.to_thread(_is_process_running, pname)
         tasks = load_parallel_tasks()
@@ -1681,6 +1725,8 @@ async def chat(req: ChatRequest):
             return command_reply
 
         if is_live_screen_request(latest_user_text):
+            if IS_VERCEL:
+                return _web_demo_desktop_only_reply(persona)
             if ImageGrab is None or Image is None:
                 return make_assistant_reply(
                     "Notice. Live Screen Appraisal is unavailable because Pillow is not installed."

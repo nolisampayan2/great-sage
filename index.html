@@ -95,6 +95,30 @@
         color: #fff3d1;
         box-shadow: 0 0 14px rgba(239, 68, 68, 0.26);
       }
+      .web-demo-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 1.2px;
+        text-transform: uppercase;
+        background: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(103, 232, 249, 0.42);
+        color: #a5f3fc;
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        user-select: none;
+      }
+      body[data-persona="raphael"] .web-demo-badge {
+        background: rgba(245, 200, 76, 0.12);
+        border-color: rgba(245, 200, 76, 0.48);
+        color: #fde68a;
+      }
+      .web-demo-badge[hidden] {
+        display: none;
+      }
       @media (max-width: 480px) {
         .top-bar {
           top: 10px;
@@ -777,6 +801,7 @@
     </div>
 
     <div class="top-bar">
+      <span class="web-demo-badge" id="webDemoBadge" hidden>WEB DEMO</span>
       <button id="expandToggle" onclick="toggleDesktopExpand()" hidden>
         Expand
       </button>
@@ -909,13 +934,24 @@
       let messages = [{ role: "system", content: SYSTEM_PROMPT }];
       let voiceEnabled = true;
 
-      const CHAT_ENDPOINT = "http://127.0.0.1:8000/chat";
-      const TTS_ENDPOINT = "http://127.0.0.1:8000/tts";
-      const CONTEXT_ENDPOINT = "http://127.0.0.1:8000/context";
-      const CONTEXT_CLEAR_ENDPOINT = "http://127.0.0.1:8000/context/clear";
-      const PARALLEL_ALERTS_ENDPOINT = "http://127.0.0.1:8000/parallel/alerts";
-      const CHANT_MIC_STATE_ENDPOINT = "http://127.0.0.1:8000/chant/mic-state";
-      const LISTEN_ENDPOINT = "http://127.0.0.1:8000/listen";
+      const IS_LOCAL_HOST =
+        location.hostname === "127.0.0.1" || location.hostname === "localhost";
+      const IS_WEB_DEMO = !IS_LOCAL_HOST && location.protocol !== "file:";
+      const API_BASE =
+        IS_WEB_DEMO || location.port === "8000" ? "" : "http://127.0.0.1:8000";
+
+      const CHAT_ENDPOINT = `${API_BASE}/chat`;
+      const TTS_ENDPOINT = `${API_BASE}/tts`;
+      const CONTEXT_ENDPOINT = `${API_BASE}/context`;
+      const CONTEXT_CLEAR_ENDPOINT = `${API_BASE}/context/clear`;
+      const PARALLEL_ALERTS_ENDPOINT = `${API_BASE}/parallel/alerts`;
+      const CHANT_MIC_STATE_ENDPOINT = `${API_BASE}/chant/mic-state`;
+      const LISTEN_ENDPOINT = `${API_BASE}/listen`;
+
+      if (IS_WEB_DEMO) {
+        const demoBadge = document.getElementById("webDemoBadge");
+        if (demoBadge) demoBadge.hidden = false;
+      }
       const DEFAULT_EDGE_VOICE = "en-US-AriaNeural";
       const FALLBACK_VOICE_PRIORITY = [
         "google uk english female",
@@ -1984,8 +2020,67 @@
         }
       }
 
-      // Native Python Voice Input (/listen -> Groq Whisper with offline Vosk fallback)
+      // Native Python Voice Input (/listen) with automatic Browser SpeechRecognition fallback for Web Demo
       let isListening = false;
+
+      function startBrowserSpeechRecognition(micBtn) {
+        const SpeechRecognition =
+          window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          isListening = false;
+          if (micBtn) {
+            micBtn.classList.remove("listening");
+            micBtn.textContent = "🎙️ Speak";
+          }
+          statusEl.textContent =
+            "Notice. Browser voice input requires Chrome or Edge.";
+          return;
+        }
+
+        const recognition = new SpeechRecognition();
+        recognition.lang = "en-US";
+        let settled = false;
+        const finishBrowserMic = (restoreIdle = true) => {
+          if (settled) return;
+          settled = true;
+          isListening = false;
+          if (micBtn) {
+            micBtn.classList.remove("listening");
+            micBtn.textContent = "🎙️ Speak";
+          }
+          if (restoreIdle) {
+            statusEl.textContent = getIdleStatusText();
+          }
+        };
+
+        recognition.onresult = (e) => {
+          const transcript = String(e.results?.[0]?.[0]?.transcript || "").trim();
+          finishBrowserMic(false);
+          if (transcript) {
+            userInput.value = transcript;
+            sendMessage();
+          } else {
+            statusEl.textContent = getIdleStatusText();
+          }
+        };
+        recognition.onerror = (e) => {
+          if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+            finishBrowserMic(false);
+            statusEl.textContent =
+              "Notice. Microphone permission denied in browser.";
+          } else {
+            finishBrowserMic(true);
+          }
+        };
+        recognition.onend = () => {
+          finishBrowserMic(true);
+        };
+        try {
+          recognition.start();
+        } catch (_) {
+          finishBrowserMic(true);
+        }
+      }
 
       async function startListening() {
         if (isListening) return;
@@ -2003,21 +2098,42 @@
             ? "REPORT. VOICE INPUT ACTIVE..."
             : "NOTICE. LISTENING FOR VOICE INPUT...";
 
+        // In Web Demo (remote host), use browser SpeechRecognition directly
+        if (IS_WEB_DEMO) {
+          startBrowserSpeechRecognition(micBtn);
+          return;
+        }
+
         let heardText = "";
+        let useBrowserFallback = false;
         try {
           const res = await fetch(LISTEN_ENDPOINT, { method: "POST" });
           if (res.ok) {
             const data = await res.json();
-            heardText = String(data.text || "").trim();
+            if (
+              data.reason === "desktop_only" ||
+              data.reason === "audio_unavailable"
+            ) {
+              useBrowserFallback = true;
+            } else {
+              heardText = String(data.text || "").trim();
+            }
+          } else {
+            useBrowserFallback = true;
           }
         } catch (_) {
-          heardText = "";
-        } finally {
-          isListening = false;
-          if (micBtn) {
-            micBtn.classList.remove("listening");
-            micBtn.textContent = "🎙️ Speak";
-          }
+          useBrowserFallback = true;
+        }
+
+        if (useBrowserFallback) {
+          startBrowserSpeechRecognition(micBtn);
+          return;
+        }
+
+        isListening = false;
+        if (micBtn) {
+          micBtn.classList.remove("listening");
+          micBtn.textContent = "🎙️ Speak";
         }
 
         if (heardText) {
