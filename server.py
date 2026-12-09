@@ -3,6 +3,7 @@ import base64
 from contextlib import asynccontextmanager
 import ctypes
 from datetime import date, datetime, timedelta
+import html
 import io
 import json
 import os
@@ -10,8 +11,13 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import sys
 import time
+import traceback
 from typing import Any, Optional
+import urllib.error
+from urllib.parse import quote, unquote, urlparse
+import urllib.request
 import webbrowser
 
 try:
@@ -46,6 +52,11 @@ try:
 except ImportError:
     comtypes = None
     AudioUtilities = None
+
+try:
+    import pyperclip
+except ImportError:
+    pyperclip = None
 
 load_dotenv()
 
@@ -159,6 +170,15 @@ RAPHAEL_SYSTEM_PROMPT = (
     "- Deliver maximum insight with zero filler, crisp precision, and effortless authority so your responses sound commanding when spoken aloud."
 )
 
+ALTERATION_SYSTEM_PROMPT = (
+    "You are executing the Alteration refactoring and formatting engine.\n"
+    "Apply the user's transformation instruction accurately to the provided target text.\n"
+    "CRITICAL RULES:\n"
+    "- Return ONLY the raw transformed output.\n"
+    "- Do NOT include any greetings, explanations, commentary, or 'Notice.' / 'Report.' prefixes.\n"
+    "- Do NOT wrap the output in triple-backtick markdown fences unless explicitly requested by the instruction."
+)
+
 LIVE_SEARCH_PATTERN = re.compile(
     r"\b("
     r"latest|news|weather|today|tonight|yesterday|price|prices|stock|crypto|bitcoin|"
@@ -204,7 +224,8 @@ class Attachment(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    messages: list[dict[str, Any]]
+    messages: list[dict[str, Any]] = []
+    message: Optional[str] = None
     attachment: Attachment | None = None
     persona: str = "sage"
 
@@ -286,12 +307,190 @@ def clean_text_for_tts(text: str) -> str:
     return cleaned or text
 
 
+URL_FETCH_TIMEOUT_SECONDS = 10.0
+MAX_URL_TEXT_CHARS = 6_000
+DESKTOP_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+WIKIMEDIA_USER_AGENT = (
+    "GreatSageAssistant/1.0 (https://github.com/nolisampayan2/great-sage)"
+)
+HTTP_URL_RE = re.compile(r"https?://[^\s<>\"'()]+", re.IGNORECASE)
+WIKI_PATH_RE = re.compile(r"^/wiki/(.+)$")
+
+
+def extract_pasted_url(user_text: str) -> Optional[str]:
+    text = (user_text or "").strip()
+    if not text:
+        return None
+    lower = text.lower()
+    if lower.startswith(("open ", "/open ", "launch ")):
+        return None
+    for match in HTTP_URL_RE.finditer(text):
+        candidate = match.group(0).rstrip(".,!?;:")
+        try:
+            parsed = urlparse(candidate)
+            host = (parsed.hostname or "").lower()
+        except Exception:
+            continue
+        if not host or host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}:
+            continue
+        if parsed.scheme in {"http", "https"}:
+            return candidate
+    return None
+
+
+def _html_to_plain_text(raw_html: str, max_chars: int = MAX_URL_TEXT_CHARS) -> str:
+    cleaned = re.sub(r"<!--[\s\S]*?-->", " ", raw_html)
+    cleaned = re.sub(
+        r"<(script|style|noscript|svg)[^>]*>[\s\S]*?</\1>",
+        " ",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+    cleaned = html.unescape(cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if len(cleaned) > max_chars:
+        cleaned = cleaned[:max_chars].rstrip() + "..."
+    return cleaned
+
+
+def _fetch_url_urllib_sync(
+    url: str, headers: dict[str, str], timeout: float
+) -> tuple[int, str, str]:
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = getattr(resp, "status", 200)
+            content_type = (resp.headers.get("Content-Type") or "").lower()
+            raw = resp.read().decode("utf-8", errors="replace")
+            return status, content_type, raw
+    except urllib.error.HTTPError as exc:
+        return exc.code, "", ""
+
+
+async def _fetch_url_async(
+    url: str, headers: dict[str, str], timeout: float = URL_FETCH_TIMEOUT_SECONDS
+) -> tuple[int, str, str]:
+    if httpx is not None:
+        try:
+            async with httpx.AsyncClient(
+                timeout=timeout,
+                follow_redirects=True,
+                headers=headers,
+            ) as client:
+                res = await client.get(url)
+                content_type = (res.headers.get("content-type") or "").lower()
+                return res.status_code, content_type, res.text
+        except (ImportError, RuntimeError):
+            pass
+    return await asyncio.to_thread(_fetch_url_urllib_sync, url, headers, timeout)
+
+
+def _format_fetch_error_reason(exc: Exception) -> str:
+    name = type(exc).__name__
+    lower_name = name.lower()
+    if "timeout" in lower_name or isinstance(exc, TimeoutError):
+        return "Connection timeout"
+    if isinstance(exc, urllib.error.URLError):
+        if isinstance(exc.reason, TimeoutError):
+            return "Connection timeout"
+        return "Connection error"
+    if "connect" in lower_name:
+        return "Connection error"
+    return name
+
+
+async def _fetch_wikipedia_article_text(
+    host: str, raw_title: str, max_chars: int
+) -> tuple[str, Optional[int]]:
+    title_decoded = unquote(raw_title.split("#", 1)[0])
+    headers = {"User-Agent": WIKIMEDIA_USER_AGENT, "Accept": "application/json"}
+    api_url = (
+        f"https://{host}/w/api.php?action=query&prop=extracts&explaintext=1"
+        f"&redirects=1&format=json&titles={quote(title_decoded)}"
+    )
+    status, _ct, body = await _fetch_url_async(api_url, headers)
+    if status == 200 and body:
+        try:
+            data = json.loads(body)
+            pages = data.get("query", {}).get("pages", {})
+            for page in pages.values():
+                extract = str(page.get("extract", "")).strip()
+                if extract:
+                    title_clean = str(page.get("title", title_decoded)).strip()
+                    full = f"{title_clean}\n\n{re.sub(r'[ \t]+', ' ', extract)}"
+                    if len(full) > max_chars:
+                        full = full[:max_chars].rstrip() + "..."
+                    return full, None
+        except ValueError:
+            pass
+
+    rest_url = f"https://{host}/api/rest_v1/page/summary/{quote(title_decoded)}"
+    status, _ct, body = await _fetch_url_async(rest_url, headers)
+    if status == 200 and body:
+        try:
+            data = json.loads(body)
+            extract = str(data.get("extract", "")).strip()
+            if extract:
+                title_clean = str(data.get("title", title_decoded)).strip()
+                return f"{title_clean}\n\n{extract}"[:max_chars], None
+        except ValueError:
+            pass
+    return "", status if status >= 400 else None
+
+
+async def fetch_webpage_text(
+    url: str, max_chars: int = MAX_URL_TEXT_CHARS
+) -> tuple[str, Optional[str]]:
+    try:
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        is_wikipedia = host == "wikipedia.org" or host.endswith(".wikipedia.org")
+        if is_wikipedia:
+            m_wiki = WIKI_PATH_RE.match(parsed.path or "")
+            if m_wiki:
+                wiki_text, wiki_err_status = await _fetch_wikipedia_article_text(
+                    host, m_wiki.group(1), max_chars
+                )
+                if wiki_text:
+                    return wiki_text, None
+                if wiki_err_status:
+                    return (
+                        "",
+                        f"Notice. External link retrieval failed (HTTP {wiki_err_status}).",
+                    )
+
+        headers = {
+            "User-Agent": WIKIMEDIA_USER_AGENT if is_wikipedia else DESKTOP_USER_AGENT
+        }
+        status, content_type, raw_text = await _fetch_url_async(url, headers)
+        if status >= 400:
+            return "", f"Notice. External link retrieval failed (HTTP {status})."
+        if "html" in content_type or "<html" in raw_text[:400].lower():
+            plain = _html_to_plain_text(raw_text, max_chars=max_chars)
+        else:
+            plain = re.sub(r"\s+", " ", raw_text).strip()[:max_chars]
+        if not plain:
+            return "", "Notice. External link retrieval failed (Empty page content)."
+        return plain, None
+    except Exception as exc:
+        reason = _format_fetch_error_reason(exc)
+        return "", f"Notice. External link retrieval failed ({reason})."
+
+
 def make_assistant_reply(
     content: str,
     timer_seconds: Optional[int] = None,
     timer_label: Optional[str] = None,
+    clipboard_preview: Optional[str] = None,
+    clipboard_text: Optional[str] = None,
+    status: Optional[str] = None,
 ) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
+        "reply": content,
         "choices": [
             {
                 "message": {
@@ -303,6 +502,13 @@ def make_assistant_reply(
         "timer_seconds": timer_seconds,
         "timer_label": timer_label,
     }
+    if clipboard_preview is not None:
+        payload["clipboard_preview"] = clipboard_preview
+    if clipboard_text is not None:
+        payload["clipboard_text"] = clipboard_text
+    if status is not None:
+        payload["status"] = status
+    return payload
 
 
 # =====================================================================
@@ -1423,29 +1629,37 @@ def apply_appraisal_attachment(
     )
 
 
+_IN_MEMORY_ARCHIVE: list[dict[str, Any]] = []
+
+
 def load_archive() -> list[dict[str, Any]]:
-    """Safely load long-term memory entries from memory.json."""
+    """Safely load long-term memory entries from memory.json (with /tmp & in-memory fallback on Vercel)."""
     if not os.path.exists(MEMORY_FILE):
-        return []
+        return list(_IN_MEMORY_ARCHIVE) if IS_VERCEL else []
     try:
         with open(MEMORY_FILE, "r", encoding="utf-8") as f:
             raw = f.read().strip()
         if not raw:
-            return []
+            return list(_IN_MEMORY_ARCHIVE) if IS_VERCEL else []
         data = json.loads(raw)
         if not isinstance(data, list):
-            return []
-        return [
+            return list(_IN_MEMORY_ARCHIVE) if IS_VERCEL else []
+        entries = [
             entry
             for entry in data
             if isinstance(entry, dict) and isinstance(entry.get("fact"), str) and entry["fact"].strip()
         ]
+        if IS_VERCEL:
+            _IN_MEMORY_ARCHIVE[:] = entries
+        return entries
     except Exception:
-        return []
+        return list(_IN_MEMORY_ARCHIVE) if IS_VERCEL else []
 
 
 def save_archive(entries: list[dict[str, Any]]) -> None:
-    """Persist long-term memory entries to memory.json."""
+    """Persist long-term memory entries to memory.json (keeping an in-memory fallback on Vercel)."""
+    if IS_VERCEL:
+        _IN_MEMORY_ARCHIVE[:] = list(entries)
     try:
         with open(MEMORY_FILE, "w", encoding="utf-8") as f:
             json.dump(entries, f, indent=2, ensure_ascii=False)
@@ -1592,6 +1806,202 @@ def get_latest_user_text(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+# =====================================================================
+# Phase 4: Alteration — Instant Clipboard & Inline Text Refactoring
+# =====================================================================
+ALTERATION_PREFIXES = (
+    "use alteration to ",
+    "alteration:",
+    "alter:",
+    "alter ",
+)
+
+
+def extract_alteration_parts(user_text: str) -> Optional[tuple[str, str]]:
+    """Return (instruction, inline_target_text) if user_text is an Alteration command."""
+    text = user_text.strip()
+    lower = text.lower()
+    body = None
+    for prefix in ALTERATION_PREFIXES:
+        if lower.startswith(prefix):
+            body = text[len(prefix):].strip()
+            break
+    if not body:
+        return None
+    if "|" in body:
+        inst, inline = body.split("|", 1)
+        return inst.strip(), inline.strip()
+    if "\n" in body:
+        inst, inline = body.split("\n", 1)
+        return inst.strip(), inline.strip()
+    return body, ""
+
+
+def _strip_accidental_code_fences(text: str, instruction: str) -> str:
+    lower_inst = instruction.lower()
+    if "markdown" in lower_inst or "fence" in lower_inst or "backtick" in lower_inst:
+        return text
+    stripped = text.strip()
+    m = re.match(r"^```[a-zA-Z0-9_+-]*\r?\n([\s\S]*?)\r?\n```$", stripped)
+    if m:
+        return m.group(1)
+    return stripped
+
+
+def _read_clipboard_sync() -> str:
+    if pyperclip is not None:
+        try:
+            val = pyperclip.paste()
+            if isinstance(val, str):
+                return val
+        except Exception:
+            pass
+    if os.name == "nt":
+        try:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=3.0,
+                creationflags=flags,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                return proc.stdout
+        except Exception:
+            pass
+    return ""
+
+
+def _write_clipboard_sync(text: str) -> bool:
+    if pyperclip is not None:
+        try:
+            pyperclip.copy(text)
+            return True
+        except Exception:
+            pass
+    if os.name == "nt":
+        try:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            proc = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "[Console]::In.ReadToEnd() | Set-Clipboard",
+                ],
+                input=text,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=3.0,
+                creationflags=flags,
+            )
+            return proc.returncode == 0
+        except Exception:
+            pass
+    return False
+
+
+async def run_alteration_skill(
+    instruction: str, inline_target: str = "", persona: str = "sage"
+) -> dict[str, Any]:
+    try:
+        target_text = ""
+        if inline_target.strip():
+            target_text = inline_target
+        elif CAPTURED_CONTEXT.strip():
+            target_text = CAPTURED_CONTEXT
+            clear_captured_context()
+        elif not IS_VERCEL:
+            target_text = await asyncio.to_thread(_read_clipboard_sync)
+
+        if not target_text.strip():
+            if IS_VERCEL:
+                return make_assistant_reply(
+                    "Notice. Web Demo mode requires inline text—for example: alter: fix grammar | your text here"
+                )
+            if persona == "raphael":
+                return make_assistant_reply("Report. Alteration target buffer is empty.")
+            return make_assistant_reply(
+                "Notice. No target text detected in Thought Acceleration or clipboard."
+            )
+
+        print(
+            f"[Great Sage] Invoking Alteration: {instruction} ({len(target_text)} chars)"
+        )
+
+        alter_messages = [
+            {"role": "system", "content": ALTERATION_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"Instruction: {instruction}\n\nTarget Text:\n{target_text}",
+            },
+        ]
+
+        transformed_text: Optional[str] = None
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+            for provider in PROVIDERS:
+                api_key = provider["api_key"]
+                if not api_key:
+                    continue
+                headers = {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                    **provider["extra_headers"],
+                }
+                payload = {
+                    "model": provider["model"],
+                    "messages": alter_messages,
+                    "temperature": 0.2,
+                }
+                try:
+                    res = await client.post(
+                        provider["url"], headers=headers, json=payload
+                    )
+                    if res.status_code == 200:
+                        data = res.json()
+                        content = data["choices"][0]["message"]["content"]
+                        if content and content.strip():
+                            transformed_text = _strip_accidental_code_fences(
+                                content, instruction
+                            )
+                            break
+                except Exception:
+                    continue
+
+        if not transformed_text:
+            return make_assistant_reply(EXHAUSTED_MESSAGE)
+
+        preview = transformed_text[:300]
+        if IS_VERCEL:
+            return make_assistant_reply(
+                transformed_text,
+                clipboard_preview=preview,
+                clipboard_text=transformed_text,
+            )
+
+        await asyncio.to_thread(_write_clipboard_sync, transformed_text)
+        confirm_msg = (
+            "Report. Alteration complete. Refactored output copied to clipboard."
+            if persona == "raphael"
+            else "Notice. Alteration complete. Transformed output written to clipboard."
+        )
+        return make_assistant_reply(
+            confirm_msg,
+            clipboard_preview=preview,
+            clipboard_text=transformed_text,
+        )
+    except Exception as exc:
+        traceback.print_exc(file=sys.stderr)
+        return make_assistant_reply(
+            f"Alert. Alteration failed: {exc}",
+            status="ALERT. EXECUTION FAILED.",
+        )
+
+
 def is_live_screen_request(user_text: str) -> bool:
     cleaned = user_text.strip().rstrip("?.! ").lower()
     if not cleaned:
@@ -1703,6 +2113,8 @@ async def api_listen_voice():
 async def chat(req: ChatRequest):
     global LAST_ACTIVE_PERSONA
     messages = [dict(m) for m in req.messages]
+    if req.message and not any(m.get("role") == "user" for m in messages):
+        messages.append({"role": "user", "content": req.message})
     persona = "raphael" if (req.persona or "").strip().lower() == "raphael" else "sage"
     LAST_ACTIVE_PERSONA = persona
     system_prompt = (
@@ -1726,6 +2138,12 @@ async def chat(req: ChatRequest):
         command_reply = await handle_command_skill(latest_user_text, persona=persona)
         if command_reply is not None:
             return command_reply
+
+        alter_parts = extract_alteration_parts(latest_user_text)
+        if alter_parts is not None:
+            return await run_alteration_skill(
+                alter_parts[0], inline_target=alter_parts[1], persona=persona
+            )
 
         if is_live_screen_request(latest_user_text):
             if IS_VERCEL:
@@ -1802,9 +2220,36 @@ async def chat(req: ChatRequest):
         mem_insert_idx = 1 if messages and messages[0].get("role") == "system" else 0
         messages.insert(mem_insert_idx, archive_system_msg)
 
-    # Skip web search when appraising an attached file/screenshot directly
+    # All of Creation — Pasted URL Reader
+    pasted_url = (
+        None
+        if active_attachment
+        else extract_pasted_url(get_latest_user_text(messages))
+    )
+    if pasted_url:
+        print(f"[Great Sage] Invoking All of Creation (URL Reader): {pasted_url}")
+        page_text, url_err = await fetch_webpage_text(
+            pasted_url, max_chars=MAX_URL_TEXT_CHARS
+        )
+        if url_err:
+            return make_assistant_reply(url_err)
+        url_system_msg = {
+            "role": "system",
+            "content": (
+                f"All of Creation — Webpage Reference Context ({pasted_url}):\n"
+                f"{page_text}\n\n"
+                "Instructions: Use this retrieved webpage content to summarize or answer the user's question concisely in character. "
+                "Do not read raw URLs aloud unless explicitly asked."
+            ),
+        }
+        insert_idx = 1 if messages and messages[0].get("role") == "system" else 0
+        messages.insert(insert_idx, url_system_msg)
+
+    # Skip web search when appraising an attached file/screenshot or reading a pasted URL directly
     query, is_slash_search = (
-        (None, False) if active_attachment else extract_search_query(messages)
+        (None, False)
+        if (active_attachment or pasted_url)
+        else extract_search_query(messages)
     )
 
     if query:
