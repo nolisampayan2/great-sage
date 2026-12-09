@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 import io
 import json
 import os
+from pathlib import Path
 import re
 import socket
 import subprocess
@@ -86,6 +87,7 @@ MAX_ATTACHMENT_CHARS = 12_000
 MAX_CAPTURED_CONTEXT_CHARS = 6_000
 MAX_ARCHIVE_ENTRIES = 50
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+HTML_FILE = Path(__file__).resolve().parent / "index.html"
 STORAGE_DIR = "/tmp" if IS_VERCEL else BASE_DIR
 MEMORY_FILE = os.path.join(STORAGE_DIR, "memory.json")
 TASKS_FILE = os.path.join(STORAGE_DIR, "tasks.json")
@@ -1625,9 +1627,11 @@ def _capture_screen_jpeg_b64() -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
+@app.get("/index.html", include_in_schema=False)
+@app.get("/server.py", include_in_schema=False)
 async def serve_index():
-    return FileResponse(os.path.join(BASE_DIR, "index.html"))
+    return FileResponse(HTML_FILE, media_type="text/html")
 
 
 @app.get("/summon")
