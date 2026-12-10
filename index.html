@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <title>Great Sage — Raphael AI</title>
     <link
       rel="icon"
@@ -15,6 +18,9 @@
         margin: 0;
         padding: 0;
       }
+      html {
+        height: 100%;
+      }
       body {
         background: radial-gradient(
           circle at center,
@@ -25,6 +31,8 @@
         color: #e6f4f1;
         font-family: "Segoe UI", system-ui, sans-serif;
         height: 100vh;
+        height: 100dvh;
+        min-height: 100dvh;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -48,6 +56,7 @@
         inset: 0;
         width: 100vw;
         height: 100vh;
+        height: 100dvh;
         z-index: 0;
         pointer-events: none;
         transform: translateZ(0);
@@ -384,6 +393,79 @@
         text-shadow:
           0 0 10px rgba(255, 224, 138, 0.42),
           0 2px 6px rgba(0, 0, 0, 0.92);
+      }
+      .msg.ai.has-structured {
+        text-align: left;
+        width: 100%;
+      }
+      .sage-inline-code {
+        font-family:
+          "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+        font-size: 0.88em;
+        padding: 1px 6px;
+        border-radius: 5px;
+        background: rgba(103, 232, 249, 0.1);
+        border: 1px solid rgba(103, 232, 249, 0.24);
+        color: #cffafe;
+      }
+      body[data-persona="raphael"] .sage-inline-code {
+        background: rgba(245, 200, 76, 0.12);
+        border-color: rgba(245, 200, 76, 0.28);
+        color: #fef3c7;
+      }
+      .sage-list {
+        text-align: left;
+        margin: 8px 0;
+        padding-left: 22px;
+        white-space: normal;
+      }
+      .sage-list li {
+        margin: 4px 0;
+        line-height: 1.55;
+      }
+      .sage-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        margin: 10px 0;
+        border-radius: 10px;
+        border: 1px solid rgba(103, 232, 249, 0.28);
+        background: rgba(5, 16, 22, 0.65);
+        white-space: normal;
+      }
+      body[data-persona="raphael"] .sage-table-wrap {
+        border-color: rgba(245, 200, 76, 0.34);
+        background: rgba(16, 9, 20, 0.7);
+      }
+      .sage-table {
+        width: 100%;
+        border-collapse: collapse;
+        text-align: left;
+        font-size: 0.88rem;
+        line-height: 1.45;
+      }
+      .sage-table th,
+      .sage-table td {
+        padding: 8px 12px;
+        border-bottom: 1px solid rgba(103, 232, 249, 0.16);
+        vertical-align: top;
+      }
+      body[data-persona="raphael"] .sage-table th,
+      body[data-persona="raphael"] .sage-table td {
+        border-bottom-color: rgba(245, 200, 76, 0.18);
+      }
+      .sage-table th {
+        font-weight: 700;
+        color: #a5f3fc;
+        background: rgba(103, 232, 249, 0.08);
+        white-space: nowrap;
+      }
+      body[data-persona="raphael"] .sage-table th {
+        color: #f5c84c;
+        background: rgba(245, 200, 76, 0.09);
+      }
+      .sage-table tbody tr:last-child td {
+        border-bottom: none;
       }
 
       /* Alteration Clipboard Preview Card */
@@ -955,12 +1037,44 @@
           box-shadow: 0 0 22px rgba(255, 107, 107, 0.72);
         }
       }
-      @media (max-width: 480px) {
+      @media (max-width: 640px) {
+        body {
+          padding: 12px 12px 0;
+        }
+        .top-bar {
+          top: calc(10px + env(safe-area-inset-top));
+          left: 12px;
+          right: 12px;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 6px;
+        }
+        .top-bar button {
+          padding: 5px 10px;
+          font-size: 0.72rem;
+        }
+        .chat-box {
+          padding-left: 10px;
+          padding-right: 10px;
+        }
         .msg.ai {
-          font-size: 1.02rem;
+          max-width: 100%;
+          font-size: 1rem;
+        }
+        .input-bar {
+          padding: 5px 6px calc(12px + env(safe-area-inset-bottom));
+          border-radius: 22px;
+        }
+        #userInput {
+          min-width: 0;
+          flex: 1;
         }
         .input-bar button {
           padding: 7px 12px;
+          font-size: 0.8rem;
+        }
+        .skills-body {
+          grid-template-columns: 1fr;
         }
       }
       @media (max-height: 540px) {
@@ -2127,29 +2241,150 @@
           .replace(/'/g, "&#39;");
       }
 
-      function formatSageSubtitleHtml(text) {
-        let html = escapeHtml(text);
+      function formatInlineSageHtml(str, highlightOpening = false) {
+        let html = escapeHtml(str);
 
-        // Convert **bold** into crisp warm-gold highlighted text
+        // Inline `code`
+        html = html.replace(
+          /`([^`\n]+?)`/g,
+          '<code class="sage-inline-code">$1</code>',
+        );
+
+        // **bold**
         html = html.replace(
           /\*\*([^*\n]+?)\*\*/g,
           '<strong class="sage-highlight">$1</strong>',
         );
 
-        // Convert *italic* into emphasis
+        // *italic*
         html = html.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, "<em>$1</em>");
 
-        // Highlight opening Notice. / Answer. / Report. / Confirmed. / Affirmative. prefixes
-        html = html.replace(
-          /(^|\n)(\s*)<strong class="sage-highlight">(Notice[.:]|Answer[.:]|Report[.:]|Confirmed[.:]|Affirmative[.:])<\/strong>/g,
-          '$1$2<span class="sage-keyword">$3</span>',
-        );
-        html = html.replace(
-          /(^|\n)(\s*)(<strong class="sage-highlight">)?(Notice[.:]|Answer[.:]|Report[.:]|Confirmed[.:]|Affirmative[.:])/g,
-          '$1$2$3<span class="sage-keyword">$4</span>',
-        );
+        if (highlightOpening) {
+          html = html.replace(
+            /^(\s*)<strong class="sage-highlight">(Notice[.:]|Answer[.:]|Report[.:]|Confirmed[.:]|Affirmative[.:])<\/strong>/,
+            '$1<span class="sage-keyword">$2</span>',
+          );
+          html = html.replace(
+            /^(\s*)(<strong class="sage-highlight">)?(Notice[.:]|Answer[.:]|Report[.:]|Confirmed[.:]|Affirmative[.:])/,
+            '$1$2<span class="sage-keyword">$3</span>',
+          );
+        }
 
         return html;
+      }
+
+      function parseTableCells(line) {
+        let trimmed = line.trim();
+        if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+        if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+        return trimmed.split("|").map((c) => c.trim());
+      }
+
+      function formatSageSubtitleHtml(text) {
+        const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+        const tableSepRe = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+        const ulRe = /^\s*[-*•]\s+(.+)$/;
+        const olRe = /^\s*\d+\.\s+(.+)$/;
+
+        const out = [];
+        let hasStructured = false;
+        let i = 0;
+
+        while (i < lines.length) {
+          const line = lines[i];
+
+          // 1. Markdown pipe table block
+          if (
+            line.includes("|") &&
+            i + 1 < lines.length &&
+            tableSepRe.test(lines[i + 1])
+          ) {
+            hasStructured = true;
+            const headers = parseTableCells(line);
+            i += 2;
+            const rows = [];
+            while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
+              rows.push(parseTableCells(lines[i]));
+              i++;
+            }
+            const theadHtml =
+              "<thead><tr>" +
+              headers
+                .map((h) => `<th>${formatInlineSageHtml(h, false)}</th>`)
+                .join("") +
+              "</tr></thead>";
+            const tbodyHtml =
+              "<tbody>" +
+              rows
+                .map(
+                  (r) =>
+                    "<tr>" +
+                    r
+                      .map((c) => `<td>${formatInlineSageHtml(c, false)}</td>`)
+                      .join("") +
+                    "</tr>",
+                )
+                .join("") +
+              "</tbody>";
+            out.push(
+              `<div class="sage-table-wrap"><table class="sage-table">${theadHtml}${tbodyHtml}</table></div>`,
+            );
+            continue;
+          }
+
+          // 2. Unordered bullet list block
+          if (ulRe.test(line)) {
+            hasStructured = true;
+            const items = [];
+            while (i < lines.length && ulRe.test(lines[i])) {
+              const m = lines[i].match(ulRe);
+              items.push(`<li>${formatInlineSageHtml(m[1], false)}</li>`);
+              i++;
+            }
+            out.push(`<ul class="sage-list">${items.join("")}</ul>`);
+            continue;
+          }
+
+          // 3. Ordered numbered list block
+          if (olRe.test(line)) {
+            hasStructured = true;
+            const items = [];
+            while (i < lines.length && olRe.test(lines[i])) {
+              const m = lines[i].match(olRe);
+              items.push(`<li>${formatInlineSageHtml(m[1], false)}</li>`);
+              i++;
+            }
+            out.push(`<ol class="sage-list">${items.join("")}</ol>`);
+            continue;
+          }
+
+          // 4. Regular prose line
+          out.push(formatInlineSageHtml(line, true));
+          i++;
+        }
+
+        // Join regular lines with \n while avoiding extra blank newlines around block elements
+        let html = "";
+        for (let idx = 0; idx < out.length; idx++) {
+          const part = out[idx];
+          const isBlock =
+            part.startsWith('<div class="sage-table-wrap">') ||
+            part.startsWith('<ul class="sage-list">') ||
+            part.startsWith('<ol class="sage-list">');
+          if (idx > 0) {
+            const prev = out[idx - 1];
+            const prevIsBlock =
+              prev.startsWith('<div class="sage-table-wrap">') ||
+              prev.startsWith('<ul class="sage-list">') ||
+              prev.startsWith('<ol class="sage-list">');
+            if (!isBlock && !prevIsBlock) {
+              html += "\n";
+            }
+          }
+          html += part;
+        }
+
+        return { html, hasStructured };
       }
 
       function stripMarkdownForTTS(text) {
@@ -2208,7 +2443,11 @@
         const div = document.createElement("div");
         div.className = `msg ${role}`;
         if (role === "ai") {
-          div.innerHTML = formatSageSubtitleHtml(text);
+          const formatted = formatSageSubtitleHtml(text);
+          if (formatted.hasStructured) {
+            div.classList.add("has-structured");
+          }
+          div.innerHTML = formatted.html;
         } else {
           div.textContent = text;
         }
