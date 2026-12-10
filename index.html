@@ -67,11 +67,19 @@
       .top-bar {
         position: fixed;
         top: 16px;
-        right: 20px;
+        left: 16px;
+        right: 16px;
+        max-width: 100%;
         display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         gap: 8px;
         align-items: center;
         z-index: 20;
+        pointer-events: none;
+      }
+      .top-bar > * {
+        pointer-events: auto;
       }
       .top-bar button {
         background: rgba(103, 232, 249, 0.08);
@@ -103,12 +111,6 @@
         border-color: rgba(245, 200, 76, 0.68);
         color: #fff3d1;
         box-shadow: 0 0 14px rgba(239, 68, 68, 0.26);
-      }
-      @media (max-width: 480px) {
-        .top-bar {
-          top: 10px;
-          right: 12px;
-        }
       }
 
       /* Hero & Compact Orb Stage */
@@ -281,8 +283,18 @@
         flex-direction: column;
         gap: 16px;
         margin-bottom: 0;
-        -webkit-mask-image: linear-gradient(to bottom, transparent, black 18%);
-        mask-image: linear-gradient(to bottom, transparent, black 18%);
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          transparent 0%,
+          black 36px,
+          black 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          transparent 0%,
+          black 36px,
+          black 100%
+        );
         scrollbar-width: thin;
         scrollbar-color: rgba(255, 204, 77, 0.18) transparent;
         transition:
@@ -397,6 +409,43 @@
       .msg.ai.has-structured {
         text-align: left;
         width: 100%;
+      }
+      .sage-heading {
+        text-align: left;
+        font-size: 0.98rem;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        color: #67e8f9;
+        margin: 12px 0 4px;
+        line-height: 1.35;
+        white-space: normal;
+        text-shadow: 0 0 10px rgba(103, 232, 249, 0.35);
+      }
+      .sage-heading:first-child {
+        margin-top: 2px;
+      }
+      body[data-persona="raphael"] .sage-heading {
+        color: #f5c84c;
+        text-shadow: 0 0 10px rgba(245, 200, 76, 0.38);
+      }
+      .sage-divider {
+        border: none;
+        height: 1px;
+        margin: 10px 0;
+        background: linear-gradient(
+          90deg,
+          transparent,
+          rgba(103, 232, 249, 0.42),
+          transparent
+        );
+      }
+      body[data-persona="raphael"] .sage-divider {
+        background: linear-gradient(
+          90deg,
+          transparent,
+          rgba(245, 200, 76, 0.46),
+          transparent
+        );
       }
       .sage-inline-code {
         font-family:
@@ -1037,21 +1086,34 @@
           box-shadow: 0 0 22px rgba(255, 107, 107, 0.72);
         }
       }
+      @media (max-width: 768px) {
+        .top-bar {
+          top: calc(10px + env(safe-area-inset-top));
+          left: 10px;
+          right: 10px;
+          gap: 6px;
+        }
+        .top-bar button {
+          padding: 4px 9px;
+          font-size: 0.72rem;
+          letter-spacing: 0.25px;
+        }
+      }
       @media (max-width: 640px) {
         body {
           padding: 12px 12px 0;
         }
         .top-bar {
           top: calc(10px + env(safe-area-inset-top));
-          left: 12px;
-          right: 12px;
+          left: 10px;
+          right: 10px;
           flex-wrap: wrap;
           justify-content: flex-end;
-          gap: 6px;
+          gap: 5px;
         }
         .top-bar button {
-          padding: 5px 10px;
-          font-size: 0.72rem;
+          padding: 4px 8px;
+          font-size: 0.7rem;
         }
         .chat-box {
           padding-left: 10px;
@@ -1083,6 +1145,7 @@
         }
         .top-bar {
           top: 10px;
+          left: 12px;
           right: 12px;
           gap: 6px;
         }
@@ -2283,6 +2346,8 @@
       function formatSageSubtitleHtml(text) {
         const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
         const tableSepRe = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+        const headingRe = /^\s*#{1,6}\s+(.+?)\s*#*$/;
+        const hrRe = /^\s*(?:-{3,}|\*{3,})\s*$/;
         const ulRe = /^\s*[-*•]\s+(.+)$/;
         const olRe = /^\s*\d+\.\s+(.+)$/;
 
@@ -2332,7 +2397,26 @@
             continue;
           }
 
-          // 2. Unordered bullet list block
+          // 2. Markdown heading (# / ## / ###)
+          const headingMatch = line.match(headingRe);
+          if (headingMatch) {
+            hasStructured = true;
+            out.push(
+              `<div class="sage-heading">${formatInlineSageHtml(headingMatch[1], false)}</div>`,
+            );
+            i++;
+            continue;
+          }
+
+          // 3. Horizontal rule (--- or ***)
+          if (hrRe.test(line)) {
+            hasStructured = true;
+            out.push('<hr class="sage-divider" />');
+            i++;
+            continue;
+          }
+
+          // 4. Unordered bullet list block
           if (ulRe.test(line)) {
             hasStructured = true;
             const items = [];
@@ -2345,7 +2429,7 @@
             continue;
           }
 
-          // 3. Ordered numbered list block
+          // 5. Ordered numbered list block
           if (olRe.test(line)) {
             hasStructured = true;
             const items = [];
@@ -2358,25 +2442,26 @@
             continue;
           }
 
-          // 4. Regular prose line
+          // 6. Regular prose line
           out.push(formatInlineSageHtml(line, true));
           i++;
         }
 
         // Join regular lines with \n while avoiding extra blank newlines around block elements
+        const isBlockHtml = (s) =>
+          s.startsWith('<div class="sage-table-wrap">') ||
+          s.startsWith('<div class="sage-heading">') ||
+          s.startsWith('<hr class="sage-divider"') ||
+          s.startsWith('<ul class="sage-list">') ||
+          s.startsWith('<ol class="sage-list">');
+
         let html = "";
         for (let idx = 0; idx < out.length; idx++) {
           const part = out[idx];
-          const isBlock =
-            part.startsWith('<div class="sage-table-wrap">') ||
-            part.startsWith('<ul class="sage-list">') ||
-            part.startsWith('<ol class="sage-list">');
+          const isBlock = isBlockHtml(part);
           if (idx > 0) {
             const prev = out[idx - 1];
-            const prevIsBlock =
-              prev.startsWith('<div class="sage-table-wrap">') ||
-              prev.startsWith('<ul class="sage-list">') ||
-              prev.startsWith('<ol class="sage-list">');
+            const prevIsBlock = isBlockHtml(prev);
             if (!isBlock && !prevIsBlock) {
               html += "\n";
             }
