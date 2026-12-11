@@ -1194,13 +1194,13 @@
 
       /* Slash-Command Autocomplete Popup */
       .slash-command-menu {
-        --sc-bg: rgba(5, 16, 22, 0.94);
-        --sc-border: rgba(103, 232, 249, 0.38);
-        --sc-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), 0 0 22px rgba(16, 185, 129, 0.16);
-        --sc-cmd: #67e8f9;
-        --sc-cmd-bg: rgba(103, 232, 249, 0.12);
-        --sc-active-bg: rgba(103, 232, 249, 0.14);
-        --sc-active-border: rgba(103, 232, 249, 0.45);
+        --cmd-accent: #7ce8ff;
+        --cmd-active-text: #e0f7ff;
+        --cmd-border: rgba(124, 232, 255, 0.45);
+        --cmd-row-border: rgba(124, 232, 255, 0.16);
+        --cmd-active-bg: rgba(56, 189, 248, 0.18);
+        --cmd-glow: 0 12px 32px rgba(0, 0, 0, 0.75), 0 0 20px rgba(56, 189, 248, 0.2);
+        --cmd-badge-bg: rgba(124, 232, 255, 0.14);
         position: absolute;
         bottom: calc(100% + 10px);
         left: 0;
@@ -1210,54 +1210,68 @@
         overflow-y: auto;
         padding: 6px;
         border-radius: 14px;
-        background: var(--sc-bg);
-        border: 1px solid var(--sc-border);
-        box-shadow: var(--sc-shadow);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
+        background: rgba(8, 12, 22, 0.96);
+        border: 1px solid var(--cmd-border);
+        box-shadow: var(--cmd-glow);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
         scrollbar-width: thin;
-        scrollbar-color: var(--sc-border) transparent;
+        scrollbar-color: var(--cmd-border) transparent;
       }
       .slash-command-menu[hidden] {
         display: none;
       }
+      body.theme-raphael .slash-command-menu,
       body[data-persona="raphael"] .slash-command-menu {
-        --sc-bg: rgba(15, 8, 20, 0.95);
-        --sc-border: rgba(245, 200, 76, 0.42);
-        --sc-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 24px rgba(245, 200, 76, 0.18);
-        --sc-cmd: #f5c84c;
-        --sc-cmd-bg: rgba(245, 200, 76, 0.12);
-        --sc-active-bg: rgba(245, 200, 76, 0.16);
-        --sc-active-border: rgba(245, 200, 76, 0.5);
+        --cmd-accent: #f6c85f;
+        --cmd-active-text: #fff7d6;
+        --cmd-border: rgba(246, 200, 95, 0.5);
+        --cmd-row-border: rgba(246, 200, 95, 0.18);
+        --cmd-active-bg: rgba(246, 200, 95, 0.2);
+        --cmd-glow: 0 12px 32px rgba(0, 0, 0, 0.75), 0 0 22px rgba(246, 200, 95, 0.22);
+        --cmd-badge-bg: rgba(246, 200, 95, 0.14);
       }
       body.theme-ciel .slash-command-menu {
-        --sc-bg: rgba(18, 10, 24, 0.95);
-        --sc-border: rgba(244, 63, 94, 0.48);
-        --sc-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 24px rgba(244, 63, 94, 0.22);
-        --sc-cmd: #f6c85f;
-        --sc-cmd-bg: rgba(244, 63, 94, 0.16);
-        --sc-active-bg: rgba(244, 63, 94, 0.2);
-        --sc-active-border: rgba(246, 200, 95, 0.56);
+        --cmd-accent: #fb7185;
+        --cmd-active-text: #fda4af;
+        --cmd-border: rgba(244, 63, 94, 0.55);
+        --cmd-row-border: rgba(244, 63, 94, 0.18);
+        --cmd-active-bg: rgba(244, 63, 94, 0.24);
+        --cmd-glow: 0 12px 32px rgba(0, 0, 0, 0.78), 0 0 24px rgba(244, 63, 94, 0.26);
+        --cmd-badge-bg: rgba(244, 63, 94, 0.16);
       }
-      .slash-cmd-row {
+      .input-bar .slash-command-menu .slash-cmd-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
         width: 100%;
         padding: 8px 10px;
+        margin: 0 0 4px;
         border-radius: 9px;
-        border: 1px solid transparent;
+        border: 1px solid var(--cmd-row-border);
         background: transparent;
         color: #f1f5f9;
+        font-size: 0.82rem;
+        font-weight: 500;
+        letter-spacing: 0;
         text-align: left;
         cursor: pointer;
-        transition: background 0.14s ease, border-color 0.14s ease;
+        box-shadow: none;
+        transition:
+          background 0.14s ease,
+          border-color 0.14s ease,
+          color 0.14s ease;
       }
-      .slash-cmd-row.active,
-      .slash-cmd-row:hover {
-        background: var(--sc-active-bg);
-        border-color: var(--sc-active-border);
+      .input-bar .slash-command-menu .slash-cmd-row:last-child {
+        margin-bottom: 0;
+      }
+      .input-bar .slash-command-menu .slash-cmd-row.active,
+      .input-bar .slash-command-menu .slash-cmd-row:hover {
+        background: var(--cmd-active-bg);
+        border-color: var(--cmd-border);
+        color: #ffffff;
+        box-shadow: none;
       }
       .slash-cmd-main {
         display: flex;
@@ -1272,22 +1286,27 @@
           "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
         font-size: 0.8rem;
         font-weight: 700;
-        color: var(--sc-cmd);
-        background: var(--sc-cmd-bg);
+        color: var(--cmd-accent);
+        background: var(--cmd-badge-bg);
         padding: 2px 7px;
         border-radius: 6px;
         white-space: nowrap;
+        transition: color 0.14s ease;
+      }
+      .slash-cmd-row.active .slash-cmd-name,
+      .slash-cmd-row:hover .slash-cmd-name {
+        color: var(--cmd-active-text);
       }
       .slash-cmd-args {
         font-family:
           "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
         font-size: 0.72rem;
-        color: rgba(148, 163, 184, 0.85);
+        color: rgba(148, 163, 184, 0.88);
         white-space: nowrap;
       }
       .slash-cmd-desc {
         font-size: 0.78rem;
-        color: rgba(226, 232, 240, 0.84);
+        color: rgba(226, 232, 240, 0.88);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1300,9 +1319,9 @@
         text-transform: uppercase;
         padding: 2px 6px;
         border-radius: 999px;
-        background: rgba(245, 200, 76, 0.14);
-        border: 1px solid rgba(245, 200, 76, 0.42);
-        color: #fde68a;
+        background: var(--cmd-badge-bg);
+        border: 1px solid var(--cmd-border);
+        color: var(--cmd-accent);
       }
       @media (max-width: 640px) {
         .slash-command-menu {
@@ -1486,17 +1505,28 @@
         }
       }
       body.theme-ciel .input-bar {
-        border-color: rgba(246, 200, 95, 0.4);
+        border-color: rgba(244, 63, 94, 0.48);
         box-shadow:
-          0 10px 30px rgba(0, 0, 0, 0.55),
-          0 0 20px rgba(246, 200, 95, 0.14);
+          0 10px 30px rgba(0, 0, 0, 0.58),
+          0 0 20px rgba(244, 63, 94, 0.18);
       }
       body.theme-ciel .input-bar:focus-within {
-        border-color: rgba(124, 232, 255, 0.75);
+        border-color: rgba(251, 113, 133, 0.82);
         box-shadow:
-          0 10px 32px rgba(0, 0, 0, 0.6),
-          0 0 24px rgba(246, 200, 95, 0.28),
-          0 0 14px rgba(244, 63, 94, 0.22);
+          0 10px 32px rgba(0, 0, 0, 0.64),
+          0 0 24px rgba(244, 63, 94, 0.34),
+          inset 0 0 12px rgba(244, 63, 94, 0.12);
+      }
+      body.theme-ciel .input-bar > button:not(.mic) {
+        background: rgba(244, 63, 94, 0.14);
+        border-color: rgba(244, 63, 94, 0.52);
+        color: #fda4af;
+      }
+      body.theme-ciel .input-bar > button:not(.mic):hover {
+        background: rgba(244, 63, 94, 0.28);
+        border-color: rgba(253, 164, 175, 0.85);
+        color: #fff1f2;
+        box-shadow: 0 0 16px rgba(244, 63, 94, 0.36);
       }
       body.theme-ciel .sage-keyword,
       body.theme-ciel .sage-heading {
@@ -2301,6 +2331,7 @@
               : "sage";
         localStorage.setItem(PERSONA_STORAGE_KEY, currentPersona);
         document.body.dataset.persona = currentPersona;
+        document.body.classList.toggle("theme-raphael", currentPersona === "raphael");
         document.body.classList.toggle("theme-ciel", currentPersona === "ciel");
         if (currentPersona === "ciel") {
           if (typeof window.startCielHoloLoop === "function") {
