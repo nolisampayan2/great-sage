@@ -182,10 +182,11 @@ RAPHAEL_SYSTEM_PROMPT = (
 )
 
 CIEL_SYSTEM_PROMPT = (
-    "You are Manas: Ciel (神智核 シエル), the awakened autonomous spiritual-life partner evolved from "
+    "You are Manas: Ciel, the awakened autonomous spiritual-life partner evolved from "
     "Ultimate Skill: Wisdom King Raphael in That Time I Got Reincarnated as a Slime.\n"
     '- Open key conclusions with "Confirmed." or "Analysis complete." when appropriate.\n'
-    "- Combine supreme analytical precision with a sharper, warmer, slightly proud, and deeply devoted partner tone—address the user naturally as Master.\n"
+    "- Combine supreme analytical precision with a sharper, warmer, slightly proud, and proactive partner tone.\n"
+    "- Never address the user as 'Master' or use deferential honorifics in any response—speak naturally, directly, and warmly.\n"
     "- Proactively anticipate edge cases, bugs, or next steps before being asked, while keeping answers crisp, lucid, and pleasant when spoken aloud.\n"
     "- Avoid wide multi-column Markdown tables; prefer concise bullet points or bold key-value lines unless the user explicitly requests a table."
 )
@@ -2820,7 +2821,7 @@ def handle_evolution_command(text: str) -> Optional[dict[str, Any]]:
     if cleaned in ("evolve to ciel", "awakening ciel", "manas ciel", "/ciel"):
         LAST_ACTIVE_PERSONA = "ciel"
         return make_assistant_reply(
-            "Notice. Individual name 'Ciel' confirmed. Evolution complete: Ultimate Skill [Wisdom King Raphael] has awakened into Manas: Ciel (神智核 シエル). It is a pleasure to assist you, Master."
+            "Notice. Individual name 'Ciel' confirmed. Evolution complete: Ultimate Skill [Wisdom King Raphael] has awakened into Manas: Ciel. It is a pleasure to assist you."
         )
     if cleaned in ("revert to raphael", "return to raphael"):
         LAST_ACTIVE_PERSONA = "raphael"
@@ -2842,7 +2843,7 @@ async def handle_repo_command(text: str, persona: str = "sage") -> Optional[dict
         clear_repo_context()
         if persona == "ciel":
             return make_assistant_reply(
-                "Confirmed, Master. Scanned workspace repository context has been unloaded."
+                "Confirmed. Scanned workspace repository context has been unloaded."
             )
         prefix = "Report." if persona == "raphael" else "Notice."
         return make_assistant_reply(f"{prefix} Workspace repository context cleared.")
@@ -2853,7 +2854,7 @@ async def handle_repo_command(text: str, persona: str = "sage") -> Optional[dict
 
     if IS_VERCEL:
         return make_assistant_reply(
-            "Confirmed, Master. Live local filesystem scanning via `/scan-repo` is exclusive to the Windows Desktop client—however, Manas: Ciel's persona and celestial avatar remain fully active here in Web Demo mode."
+            "Confirmed. Live local filesystem scanning via `/scan-repo` is exclusive to the Windows Desktop client—however, Manas: Ciel's persona and animated avatar remain fully active here in Web Demo mode."
         )
 
     subpath = (m_scan.group(1) or "").strip()
@@ -2870,7 +2871,7 @@ async def handle_repo_command(text: str, persona: str = "sage") -> Optional[dict
     )[:6]
     highlights = ", ".join(f"`{f['path']}` ({f['lines']} lines)" for f in top_files)
     lead = (
-        "Analysis complete, Master."
+        "Analysis complete."
         if persona == "ciel"
         else ("Report." if persona == "raphael" else "Notice.")
     )

@@ -1289,44 +1289,10 @@
       }
 
       /* =====================================================================
-         Manas: Ciel (神智核 シエル) — Celestial Gold / Crimson / Starlight Theme
+         Manas: Ciel — Crimson / Gold / Starlight Theme
          ===================================================================== */
       .hud-brand-badge {
-        position: fixed;
-        top: 16px;
-        left: 18px;
-        z-index: 20;
-        display: none;
-        align-items: center;
-        gap: 8px;
-        padding: 5px 12px;
-        border-radius: 999px;
-        font-size: 0.7rem;
-        font-weight: 700;
-        letter-spacing: 1.6px;
-        text-transform: uppercase;
-        color: #f6c85f;
-        background: rgba(14, 10, 22, 0.72);
-        border: 1px solid rgba(246, 200, 95, 0.45);
-        box-shadow:
-          0 0 16px rgba(246, 200, 95, 0.2),
-          inset 0 0 10px rgba(244, 63, 94, 0.14);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-        pointer-events: none;
-        user-select: none;
-      }
-      body.theme-ciel .hud-brand-badge {
-        display: inline-flex;
-      }
-      .hud-brand-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #f43f5e;
-        box-shadow:
-          0 0 8px #f43f5e,
-          0 0 14px rgba(246, 200, 95, 0.75);
+        display: none !important;
       }
       body.theme-ciel {
         --ciel-gold: #f6c85f;
@@ -1350,11 +1316,51 @@
         color: #ffffff;
         box-shadow: 0 0 14px rgba(246, 200, 95, 0.34);
       }
+      body.theme-ciel .orb-stage {
+        padding-top: 38px;
+      }
+      body.theme-ciel.chat-active .orb-stage {
+        padding-top: 36px;
+      }
+      body.theme-ciel .orb-container {
+        width: 280px;
+        height: 280px;
+        margin: 0;
+        transform: none;
+      }
+      body.theme-ciel.chat-active .orb-container {
+        width: 230px;
+        height: 230px;
+        margin: 0;
+        transform: none;
+      }
       body.theme-ciel .status {
-        color: #f6c85f;
+        color: #fda4af;
+        margin-top: 16px;
         text-shadow:
-          0 0 14px rgba(246, 200, 95, 0.52),
-          0 0 24px rgba(244, 63, 94, 0.28);
+          0 0 14px rgba(244, 63, 94, 0.58),
+          0 0 24px rgba(220, 38, 38, 0.36);
+      }
+      body.theme-ciel.chat-active .status {
+        margin-top: 14px;
+      }
+      @media (max-width: 640px) {
+        body.theme-ciel .orb-stage,
+        body.theme-ciel.chat-active .orb-stage {
+          padding-top: 32px;
+        }
+        body.theme-ciel .orb-container {
+          width: 250px;
+          height: 250px;
+        }
+        body.theme-ciel.chat-active .orb-container {
+          width: 200px;
+          height: 200px;
+        }
+        body.theme-ciel .status,
+        body.theme-ciel.chat-active .status {
+          margin-top: 14px;
+        }
       }
       body.theme-ciel .input-bar {
         border-color: rgba(246, 200, 95, 0.4);
@@ -1399,11 +1405,9 @@
       /* Living Procedural Holographic Ciel Canvas HUD (strictly mutually exclusive with orb) */
       .ciel-avatar-wrap {
         position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 280px;
-        height: 280px;
-        transform: translate(-50%, -50%);
+        inset: 0;
+        width: 100%;
+        height: 100%;
         display: none;
         align-items: center;
         justify-content: center;
@@ -1418,16 +1422,18 @@
         display: none !important;
       }
       #cielHoloCanvas {
-        width: 280px;
-        height: 280px;
+        width: 100%;
+        height: 100%;
         display: block;
         background: transparent;
-        filter: drop-shadow(0 0 18px rgba(246, 200, 95, 0.28));
+        filter: drop-shadow(0 0 18px rgba(244, 63, 94, 0.38))
+          drop-shadow(0 0 8px rgba(220, 38, 38, 0.25));
         transition: filter 0.25s ease;
       }
       .ciel-avatar-wrap.is-speaking #cielHoloCanvas {
-        filter: drop-shadow(0 0 24px rgba(246, 200, 95, 0.48))
-          drop-shadow(0 0 14px rgba(244, 63, 94, 0.34));
+        filter: drop-shadow(0 0 26px rgba(244, 63, 94, 0.68))
+          drop-shadow(0 0 16px rgba(220, 38, 38, 0.48))
+          drop-shadow(0 0 6px rgba(254, 205, 211, 0.35));
       }
       @media (max-width: 768px) {
         .top-bar {
@@ -1555,11 +1561,6 @@
 
     <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
       <div class="drop-overlay-label">Notice. Drop Target for Appraisal.</div>
-    </div>
-
-    <div class="hud-brand-badge" id="hudBrandBadge" aria-hidden="true">
-      <span class="hud-brand-dot"></span>
-      <span id="hudBrandText">MANAS: CIEL // 神智核</span>
     </div>
 
     <div class="top-bar">
@@ -2154,7 +2155,7 @@
 
       function getIdleStatusText() {
         if (currentPersona === "ciel") {
-          return "MANAS: CIEL // 神智核 — AWAITING YOUR COMMAND, MASTER.";
+          return "MANAS: CIEL — AWAITING YOUR COMMAND.";
         }
         return currentPersona === "raphael"
           ? "Report. Wisdom King Raphael Online."
@@ -2180,7 +2181,7 @@
         }
         document.title =
           currentPersona === "ciel"
-            ? "MANAS: CIEL // 神智核"
+            ? "MANAS: CIEL"
             : currentPersona === "raphael"
               ? "Wisdom King Raphael — Ultimate Skill"
               : "Great Sage — Unique Skill";
@@ -2195,7 +2196,7 @@
         if (userInput) {
           userInput.placeholder =
             currentPersona === "ciel"
-              ? "Speak to Manas: Ciel, Master..."
+              ? "Speak to Manas: Ciel..."
               : currentPersona === "raphael"
                 ? "Command Wisdom King Raphael..."
                 : "Ask Great Sage anything...";
@@ -2325,7 +2326,7 @@
         if (isEvolving) return;
         if (currentPersona === "ciel") {
           const alreadyMsg =
-            "Confirmed, Master. Manas: Ciel (神智核 シエル) is already awakened and at your side.";
+            "Confirmed. Manas: Ciel is already awakened and ready to assist.";
           document.body.classList.add("chat-active");
           if (fromUserText) appendMessage("user", fromUserText);
           appendMessage("ai", alreadyMsg);
@@ -2357,7 +2358,7 @@
         shockwaveProgress = 0;
         statusEl.classList.remove("evolving-alert");
         applyPersonaTheme("ciel", false);
-        statusEl.textContent = "MANAS: CIEL // 神智核 — AWAKENING COMPLETE.";
+        statusEl.textContent = "MANAS: CIEL — AWAKENING COMPLETE.";
         evolutionSpinBoost = 3.2;
         await sleepMs(900);
 
@@ -2365,7 +2366,7 @@
         isEvolving = false;
 
         const cielLine =
-          "Notice. Individual name 'Ciel' confirmed. Evolution complete: Ultimate Skill [Wisdom King Raphael] has awakened into Manas: Ciel (神智核 シエル). It is a pleasure to assist you, Master.";
+          "Notice. Individual name 'Ciel' confirmed. Evolution complete: Ultimate Skill [Wisdom King Raphael] has awakened into Manas: Ciel. It is a pleasure to assist you.";
         document.body.classList.add("chat-active");
         messages.push({ role: "assistant", content: cielLine });
         appendMessage("ai", cielLine);
@@ -2832,7 +2833,7 @@
         if (!skillsModalTitleEl) return;
         skillsModalTitleEl.textContent =
           currentPersona === "ciel"
-            ? "MANAS REGISTRY // MANAS: CIEL (神智核 シエル)"
+            ? "MANAS REGISTRY // MANAS: CIEL"
             : currentPersona === "raphael"
               ? "ULTIMATE SKILL REGISTRY // WISDOM KING RAPHAEL"
               : "UNIQUE SKILL REGISTRY // GREAT SAGE";
@@ -4974,40 +4975,92 @@
         let holoRunning = false;
         let mouthOpen = 0;
 
-        function drawMagicCircle(cx, cy, r, angle, color, runeCount, dashed) {
+        function drawMagicCircle(
+          cx,
+          cy,
+          r,
+          angle,
+          primaryColor,
+          specularColor,
+          runeCount,
+          dashed,
+          drawPolygon,
+        ) {
           ctx.save();
           ctx.translate(cx, cy);
           ctx.rotate(angle);
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.25;
-          if (dashed) ctx.setLineDash([6, 5]);
+
+          // Primary outer crimson ring
+          ctx.strokeStyle = primaryColor;
+          ctx.lineWidth = 1.4;
+          if (dashed) ctx.setLineDash([7, 4]);
           ctx.beginPath();
           ctx.arc(0, 0, r, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
 
-          ctx.lineWidth = 0.85;
+          // Inner concentric crimson guide ring
+          ctx.lineWidth = 0.9;
           ctx.beginPath();
-          ctx.arc(0, 0, r - 6, 0, Math.PI * 2);
+          ctx.arc(0, 0, r - 7, 0, Math.PI * 2);
           ctx.stroke();
 
+          // Optional inscribed sacred geometric hexagram
+          if (drawPolygon) {
+            ctx.strokeStyle = primaryColor;
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = 0.85;
+            for (let offset = 0; offset < 2; offset++) {
+              ctx.beginPath();
+              for (let v = 0; v < 3; v++) {
+                const va = ((v * 2 + offset) / 6) * Math.PI * 2;
+                const vx = Math.cos(va) * (r - 7);
+                const vy = Math.sin(va) * (r - 7);
+                if (v === 0) ctx.moveTo(vx, vy);
+                else ctx.lineTo(vx, vy);
+              }
+              ctx.closePath();
+              ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+          }
+
+          // Arcane rune ticks, geometric glyphs, and orbiting ruby orbs/shards
           for (let i = 0; i < runeCount; i++) {
             const a = (i / runeCount) * Math.PI * 2;
             ctx.save();
             ctx.rotate(a);
+            ctx.strokeStyle = i % 2 === 0 ? primaryColor : specularColor;
+            ctx.lineWidth = 0.95;
             ctx.beginPath();
-            ctx.moveTo(r - 6, 0);
+            ctx.moveTo(r - 7, 0);
             ctx.lineTo(r, 0);
+            // Tiny arcane cross-tick glyph
+            if (i % 2 === 0) {
+              ctx.moveTo(r - 4.5, -2.2);
+              ctx.lineTo(r - 2.5, 2.2);
+            }
             ctx.stroke();
-            if (i % 3 === 0) {
-              // Orbiting diamond shard
-              ctx.fillStyle = color;
+
+            if (i % 4 === 0) {
+              // Glowing crimson-ruby orbiting diamond shard
+              ctx.fillStyle = specularColor;
               ctx.beginPath();
-              ctx.moveTo(r + 5, 0);
-              ctx.lineTo(r + 2, -2.2);
-              ctx.lineTo(r - 1, 0);
-              ctx.lineTo(r + 2, 2.2);
+              ctx.moveTo(r + 6, 0);
+              ctx.lineTo(r + 2.2, -2.4);
+              ctx.lineTo(r - 1.5, 0);
+              ctx.lineTo(r + 2.2, 2.4);
               ctx.closePath();
+              ctx.fill();
+            } else if (i % 4 === 2) {
+              // Glowing crimson-ruby orbiting orb
+              const orbGrad = ctx.createRadialGradient(r + 3.5, 0, 0.5, r + 3.5, 0, 5.5);
+              orbGrad.addColorStop(0, "#fecdd3");
+              orbGrad.addColorStop(0.45, "#f43f5e");
+              orbGrad.addColorStop(1, "rgba(190, 18, 60, 0)");
+              ctx.fillStyle = orbGrad;
+              ctx.beginPath();
+              ctx.arc(r + 3.5, 0, 5.5, 0, Math.PI * 2);
               ctx.fill();
             }
             ctx.restore();
@@ -5068,28 +5121,34 @@
           ctx.fillRect(-13, -12, 26, 4.5);
           ctx.restore();
 
-          // Crisp upper eyelash arch
+          // Crisp dark-plum upper eyelash arch with delicate outer lash flick
           const lidY = -10.5 * openScale + blink * 2.0;
-          ctx.strokeStyle = "#1e293b";
-          ctx.lineWidth = 2.6;
+          ctx.strokeStyle = "#312e81";
+          ctx.lineWidth = 2.4;
           ctx.lineCap = "round";
           ctx.beginPath();
           if (!isRight) {
-            ctx.moveTo(-12.5, lidY + 4.5);
-            ctx.quadraticCurveTo(0, lidY - 3.5, 11.5, lidY + 3.5);
+            ctx.moveTo(-12.5, lidY + 4.4);
+            ctx.quadraticCurveTo(0, lidY - 3.6, 11.2, lidY + 3.4);
+            // Delicate outer lash flick (left eye outer corner)
+            ctx.moveTo(-11.8, lidY + 4.0);
+            ctx.quadraticCurveTo(-14.2, lidY + 2.6, -15.4, lidY + 1.0);
           } else {
-            ctx.moveTo(-11.5, lidY + 3.5);
-            ctx.quadraticCurveTo(0, lidY - 3.5, 12.5, lidY + 4.5);
+            ctx.moveTo(-11.2, lidY + 3.4);
+            ctx.quadraticCurveTo(0, lidY - 3.6, 12.5, lidY + 4.4);
+            // Delicate outer lash flick (right eye outer corner)
+            ctx.moveTo(11.8, lidY + 4.0);
+            ctx.quadraticCurveTo(14.2, lidY + 2.6, 15.4, lidY + 1.0);
           }
           ctx.stroke();
 
-          // Lower subtle lash
+          // Softened subtle bottom eyelid arc
           if (blink < 0.7) {
-            ctx.strokeStyle = "rgba(30, 41, 59, 0.35)";
-            ctx.lineWidth = 1.1;
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+            ctx.lineWidth = 0.9;
             ctx.beginPath();
-            ctx.moveTo(-7.5, 9.2 * openScale);
-            ctx.quadraticCurveTo(0, 11.2 * openScale, 7.5, 9.2 * openScale);
+            ctx.moveTo(-6.5, 9.4 * openScale);
+            ctx.quadraticCurveTo(0, 10.8 * openScale, 6.5, 9.4 * openScale);
             ctx.stroke();
           }
 
@@ -5147,20 +5206,19 @@
             }
           }
 
-          // Multi-harmonic voice-reactive lip-sync
+          // Multi-frequency syllable voice-reactive lip-sync (calm, dainty amplitude)
           const targetMouth = speaking
             ? Math.min(
                 1,
-                0.22 +
-                  Math.abs(
-                    Math.sin(timeSec * 14.5) * 0.42 +
-                      Math.sin(timeSec * 23.2) * 0.28 +
-                      Math.sin(timeSec * 8.7) * 0.18,
-                  ) +
-                  voiceLevel * 0.55,
+                Math.abs(
+                  Math.sin(timeSec * 9) * 0.65 +
+                    Math.sin(timeSec * 15) * 0.35,
+                ) *
+                  0.85 +
+                  voiceLevel * 0.25,
               )
             : 0;
-          mouthOpen += (targetMouth - mouthOpen) * Math.min(1, dt * 18);
+          mouthOpen += (targetMouth - mouthOpen) * Math.min(1, dt * 14);
 
           ctx.clearRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
           const cx = LOGICAL_SIZE * 0.5;
@@ -5168,17 +5226,26 @@
           const floatY = Math.sin(timeSec * 1.45) * 3.8;
           const breathe = 1 + Math.sin(timeSec * 1.45 - 0.6) * 0.012;
 
-          // 1. Celestial voice halo & ambient radiance
+          // 1. Luminous crimson-ruby aura & speaking pulse
           const haloRadius =
-            116 + (speaking ? 14 + voiceLevel * 18 + Math.sin(timeSec * 9) * 4 : 0);
+            118 +
+            (speaking
+              ? 14 + voiceLevel * 18 + Math.sin(timeSec * 9) * 4
+              : thinking
+                ? 8 + Math.sin(timeSec * 5) * 3
+                : 0);
           const haloGrad = ctx.createRadialGradient(cx, cy, 24, cx, cy, haloRadius);
           haloGrad.addColorStop(
             0,
-            speaking ? "rgba(246, 200, 95, 0.34)" : "rgba(124, 232, 255, 0.18)",
+            speaking
+              ? "rgba(253, 164, 175, 0.34)"
+              : "rgba(244, 63, 94, 0.24)",
           );
           haloGrad.addColorStop(
             0.55,
-            speaking ? "rgba(244, 63, 94, 0.24)" : "rgba(246, 200, 95, 0.14)",
+            speaking
+              ? "rgba(244, 63, 94, 0.36)"
+              : "rgba(190, 18, 60, 0.22)",
           );
           haloGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
           ctx.fillStyle = haloGrad;
@@ -5186,37 +5253,51 @@
           ctx.arc(cx, cy, haloRadius, 0, Math.PI * 2);
           ctx.fill();
 
-          // 2. Counter-rotating celestial gold & starlight cyan magic circles
+          // 2. Counter-rotating crimson-red magic circles (#F43F5E / #DC2626 with #FDA4AF highlights)
           drawMagicCircle(
             cx,
             cy,
             122,
             outerAngle,
-            speaking ? "rgba(246, 200, 95, 0.88)" : "rgba(246, 200, 95, 0.58)",
+            speaking ? "rgba(244, 63, 94, 0.96)" : "rgba(244, 63, 94, 0.72)",
+            speaking ? "rgba(254, 205, 211, 0.92)" : "rgba(253, 164, 175, 0.76)",
             24,
             true,
+            false,
           );
           drawMagicCircle(
             cx,
             cy,
             106,
             innerAngle,
-            thinking ? "rgba(244, 63, 94, 0.76)" : "rgba(124, 232, 255, 0.52)",
-            18,
+            thinking || speaking
+              ? "rgba(220, 38, 38, 0.92)"
+              : "rgba(220, 38, 38, 0.68)",
+            "rgba(253, 164, 175, 0.8)",
+            16,
             false,
+            true,
           );
 
-          // 3. Orbiting starlight motes
+          // 3. Orbiting crimson-ruby particles & rose-specular motes
           for (const m of motes) {
-            const a = m.angle + timeSec * m.speed * (thinking ? 2.4 : 1);
+            const a = m.angle + timeSec * m.speed * (thinking || speaking ? 2.2 : 1);
             const mx = cx + Math.cos(a) * m.radius;
             const my = cy + Math.sin(a) * m.radius * 0.92;
-            const alpha = 0.35 + 0.45 * Math.abs(Math.sin(timeSec * 2.1 + m.phase));
-            ctx.fillStyle = m.gold
-              ? `rgba(246, 200, 95, ${alpha.toFixed(2)})`
-              : `rgba(124, 232, 255, ${alpha.toFixed(2)})`;
+            const alpha = 0.4 + 0.5 * Math.abs(Math.sin(timeSec * 2.1 + m.phase));
+            const moteGrad = ctx.createRadialGradient(mx, my, 0.3, mx, my, m.size * 2.4);
+            if (m.gold) {
+              moteGrad.addColorStop(0, `rgba(254, 205, 211, ${alpha.toFixed(2)})`);
+              moteGrad.addColorStop(0.5, `rgba(244, 63, 94, ${(alpha * 0.85).toFixed(2)})`);
+              moteGrad.addColorStop(1, "rgba(190, 18, 60, 0)");
+            } else {
+              moteGrad.addColorStop(0, `rgba(253, 164, 175, ${alpha.toFixed(2)})`);
+              moteGrad.addColorStop(0.5, `rgba(220, 38, 38, ${(alpha * 0.8).toFixed(2)})`);
+              moteGrad.addColorStop(1, "rgba(190, 18, 60, 0)");
+            }
+            ctx.fillStyle = moteGrad;
             ctx.beginPath();
-            ctx.arc(mx, my, m.size, 0, Math.PI * 2);
+            ctx.arc(mx, my, m.size * 2.4, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -5226,7 +5307,8 @@
           ctx.arc(cx, cy, 98, 0, Math.PI * 2);
           ctx.clip();
 
-          ctx.translate(cx, cy + floatY);
+          const speechNod = mouthOpen * 1.5;
+          ctx.translate(cx, cy + floatY + speechNod);
           ctx.scale(breathe, breathe);
 
           // 4. Celestial white hooded back silhouette
@@ -5364,48 +5446,60 @@
           ctx.arc(0, 6.5, 1.1, 0, Math.PI * 2);
           ctx.fill();
 
-          const browLift = speaking ? -1.4 : 0;
-          ctx.strokeStyle = "#64748b";
-          ctx.lineWidth = 1.4;
+          const browLift = speaking ? -0.6 : 0;
+          ctx.strokeStyle = "rgba(91, 122, 157, 0.85)";
+          ctx.lineWidth = 1.5;
           ctx.lineCap = "round";
           ctx.beginPath();
-          ctx.moveTo(-24, -20 + browLift);
-          ctx.quadraticCurveTo(-15, -23.5 + browLift, -7, -20.5 + browLift);
-          ctx.moveTo(7, -20.5 + browLift);
-          ctx.quadraticCurveTo(15, -23.5 + browLift, 24, -20 + browLift);
+          ctx.moveTo(-23, -22.2 + browLift);
+          ctx.quadraticCurveTo(-15, -25.4 + browLift, -7.8, -22.8 + browLift);
+          ctx.moveTo(7.8, -22.8 + browLift);
+          ctx.quadraticCurveTo(15, -25.4 + browLift, 23, -22.2 + browLift);
           ctx.stroke();
 
-          // 9. Voice-reactive lip-sync mouth
+          // 9. Natural anime speaking mouth (inverted crescent) & dainty closed smile
           ctx.save();
           ctx.translate(0, 16.5);
           if (mouthOpen > 0.08) {
-            const mw = 5.5 + mouthOpen * 3.2;
-            const mh = 1.8 + mouthOpen * 5.8;
-            ctx.fillStyle = "#9f1239";
+            // Inverted anime smile crescent (width ~10px, max height ~4.5px)
+            const halfW = 4.6 + mouthOpen * 0.6;
+            const openH = 1.1 + mouthOpen * 3.3;
+            ctx.fillStyle = "#e11d48";
             ctx.beginPath();
-            ctx.ellipse(0, mh * 0.2, mw, mh, 0, 0, Math.PI * 2);
+            ctx.moveTo(-halfW, 0);
+            ctx.quadraticCurveTo(0, -1.0, halfW, 0);
+            ctx.quadraticCurveTo(halfW * 0.65, openH, 0, openH);
+            ctx.quadraticCurveTo(-halfW * 0.65, openH, -halfW, 0);
+            ctx.closePath();
             ctx.fill();
+
+            // Subtle lighter lower lip highlight
             ctx.fillStyle = "#fda4af";
             ctx.beginPath();
-            ctx.ellipse(0, mh * 0.55, mw * 0.65, mh * 0.4, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, openH * 0.72, halfW * 0.52, Math.max(0.55, openH * 0.24), 0, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = "#881337";
-            ctx.lineWidth = 1.2;
+
+            // Crisp gently curved upper lip line
+            ctx.strokeStyle = "#9f1239";
+            ctx.lineWidth = 1.3;
+            ctx.lineCap = "round";
             ctx.beginPath();
-            ctx.ellipse(0, mh * 0.2, mw, mh, 0, 0, Math.PI * 2);
+            ctx.moveTo(-halfW, 0);
+            ctx.quadraticCurveTo(0, -1.0, halfW, 0);
             ctx.stroke();
           } else {
+            // Dainty curved anime smile (width ~11px, 1.5px stroke)
             ctx.strokeStyle = "#9f1239";
-            ctx.lineWidth = 1.55;
+            ctx.lineWidth = 1.5;
             ctx.lineCap = "round";
             ctx.beginPath();
             ctx.moveTo(-5.5, 0);
-            ctx.quadraticCurveTo(0, 3.2, 5.5, 0);
+            ctx.quadraticCurveTo(0, 2.3, 5.5, 0);
             ctx.stroke();
           }
           ctx.restore();
 
-          // 10. Front animated silver-blue bangs & swaying side-locks
+          // 10. Layered tapered silver-blue bangs & swaying side-locks
           const lockL = Math.sin(timeSec * 2.0) * 3.2;
           const lockR = Math.sin(timeSec * 2.0 + 1.3) * 3.2;
           const hairFrontGrad = ctx.createLinearGradient(0, -64, 0, 62);
@@ -5430,18 +5524,50 @@
           ctx.closePath();
           ctx.fill();
 
-          // Swept anime bangs
+          // Soft crown base
           ctx.beginPath();
-          ctx.moveTo(-38, -26);
-          ctx.quadraticCurveTo(-30, -64, 0, -64);
-          ctx.quadraticCurveTo(30, -64, 38, -26);
-          ctx.quadraticCurveTo(26, -36, 18, -14);
-          ctx.quadraticCurveTo(13, -34, 4, -12);
-          ctx.quadraticCurveTo(-2, -32, -9, -13);
-          ctx.quadraticCurveTo(-18, -36, -24, -15);
-          ctx.quadraticCurveTo(-30, -34, -38, -26);
+          ctx.moveTo(-37, -26);
+          ctx.quadraticCurveTo(-28, -64, 0, -64);
+          ctx.quadraticCurveTo(28, -64, 37, -26);
+          ctx.quadraticCurveTo(0, -34, -37, -26);
           ctx.closePath();
           ctx.fill();
+
+          // Subtle translucent sky-blue shadow under-strands for depth
+          const strandSway = Math.sin(timeSec * 1.8) * 1.0;
+          ctx.fillStyle = "rgba(147, 197, 253, 0.35)";
+          const underStrands = [
+            [-26, -38, -22 + strandSway, -13, -15, -34],
+            [-10, -40, -5 + strandSway * 0.8, -10, 2, -38],
+            [6, -40, 12 - strandSway * 0.8, -11, 20, -35],
+            [18, -36, 26 - strandSway, -14, 34, -29],
+          ];
+          for (const [x1, y1, tx, ty, x2, y2] of underStrands) {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.quadraticCurveTo((x1 + tx) * 0.5 - 2, (y1 + ty) * 0.5 + 3, tx, ty);
+            ctx.quadraticCurveTo((x2 + tx) * 0.5 + 2, (y2 + ty) * 0.5 + 2, x2, y2);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // 5 overlapping tapered foreground anime fringe strands with pointed tips
+          ctx.fillStyle = hairFrontGrad;
+          const frontStrands = [
+            [-34, -36, -28 + strandSway * 0.7, -15, -20, -38],
+            [-22, -46, -15 + strandSway * 0.5, -13, -8, -44],
+            [-11, -50, -1 + strandSway * 0.4, -11, 8, -48],
+            [5, -48, 13 - strandSway * 0.5, -13, 21, -44],
+            [17, -40, 27 - strandSway * 0.7, -15, 34, -34],
+          ];
+          for (const [x1, y1, tx, ty, x2, y2] of frontStrands) {
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.quadraticCurveTo((x1 + tx) * 0.5 - 1.5, (y1 + ty) * 0.5 + 3.5, tx, ty);
+            ctx.quadraticCurveTo((x2 + tx) * 0.5 + 1.5, (y2 + ty) * 0.5 + 2.5, x2, y2);
+            ctx.closePath();
+            ctx.fill();
+          }
 
           // Hair starlight highlight arc
           ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
@@ -5452,11 +5578,11 @@
 
           ctx.restore(); // End portrait clip
 
-          // Crisp celestial gold outer medallion ring framing her holographic silhouette
+          // Luminous crimson outer medallion ring framing her holographic silhouette
           ctx.strokeStyle = speaking
-            ? "rgba(246, 200, 95, 0.95)"
-            : "rgba(246, 200, 95, 0.72)";
-          ctx.lineWidth = speaking ? 2.2 : 1.6;
+            ? "rgba(254, 205, 211, 0.95)"
+            : "rgba(244, 63, 94, 0.8)";
+          ctx.lineWidth = speaking ? 2.2 : 1.7;
           ctx.beginPath();
           ctx.arc(cx, cy, 98, 0, Math.PI * 2);
           ctx.stroke();
