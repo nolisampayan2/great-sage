@@ -1287,6 +1287,148 @@
           box-shadow: 0 0 22px rgba(255, 107, 107, 0.72);
         }
       }
+
+      /* =====================================================================
+         Manas: Ciel (神智核 シエル) — Celestial Gold / Crimson / Starlight Theme
+         ===================================================================== */
+      .hud-brand-badge {
+        position: fixed;
+        top: 16px;
+        left: 18px;
+        z-index: 20;
+        display: none;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 1.6px;
+        text-transform: uppercase;
+        color: #f6c85f;
+        background: rgba(14, 10, 22, 0.72);
+        border: 1px solid rgba(246, 200, 95, 0.45);
+        box-shadow:
+          0 0 16px rgba(246, 200, 95, 0.2),
+          inset 0 0 10px rgba(244, 63, 94, 0.14);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        pointer-events: none;
+        user-select: none;
+      }
+      body.theme-ciel .hud-brand-badge {
+        display: inline-flex;
+      }
+      .hud-brand-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #f43f5e;
+        box-shadow:
+          0 0 8px #f43f5e,
+          0 0 14px rgba(246, 200, 95, 0.75);
+      }
+      body.theme-ciel {
+        --ciel-gold: #f6c85f;
+        --ciel-crimson: #f43f5e;
+        --ciel-cyan: #7ce8ff;
+        background: radial-gradient(
+          circle at 50% 34%,
+          #161024 0%,
+          #0a0814 50%,
+          #030208 100%
+        );
+      }
+      body.theme-ciel .top-bar button {
+        background: rgba(246, 200, 95, 0.09);
+        border-color: rgba(246, 200, 95, 0.42);
+        color: #fef3c7;
+      }
+      body.theme-ciel .top-bar button:hover {
+        background: rgba(244, 63, 94, 0.2);
+        border-color: rgba(124, 232, 255, 0.75);
+        color: #ffffff;
+        box-shadow: 0 0 14px rgba(246, 200, 95, 0.34);
+      }
+      body.theme-ciel .status {
+        color: #f6c85f;
+        text-shadow:
+          0 0 14px rgba(246, 200, 95, 0.52),
+          0 0 24px rgba(244, 63, 94, 0.28);
+      }
+      body.theme-ciel .input-bar {
+        border-color: rgba(246, 200, 95, 0.4);
+        box-shadow:
+          0 10px 30px rgba(0, 0, 0, 0.55),
+          0 0 20px rgba(246, 200, 95, 0.14);
+      }
+      body.theme-ciel .input-bar:focus-within {
+        border-color: rgba(124, 232, 255, 0.75);
+        box-shadow:
+          0 10px 32px rgba(0, 0, 0, 0.6),
+          0 0 24px rgba(246, 200, 95, 0.28),
+          0 0 14px rgba(244, 63, 94, 0.22);
+      }
+      body.theme-ciel .sage-keyword,
+      body.theme-ciel .sage-heading {
+        color: #f6c85f;
+        text-shadow: 0 0 12px rgba(246, 200, 95, 0.42);
+      }
+      body.theme-ciel .sage-divider {
+        background: linear-gradient(
+          90deg,
+          transparent,
+          rgba(246, 200, 95, 0.5),
+          rgba(244, 63, 94, 0.45),
+          rgba(124, 232, 255, 0.45),
+          transparent
+        );
+      }
+      body.theme-ciel .sage-code-block,
+      body.theme-ciel .sage-table-wrap,
+      body.theme-ciel .auto-proposal-banner {
+        border-color: rgba(246, 200, 95, 0.42);
+        background: rgba(16, 11, 26, 0.84);
+      }
+      body.theme-ciel .sage-code-lang,
+      body.theme-ciel .sage-table th,
+      body.theme-ciel .auto-proposal-tag {
+        color: #7ce8ff;
+      }
+
+      /* Living Procedural Holographic Ciel Canvas HUD (strictly mutually exclusive with orb) */
+      .ciel-avatar-wrap {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 280px;
+        height: 280px;
+        transform: translate(-50%, -50%);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 6;
+        pointer-events: none;
+      }
+      body.theme-ciel .ciel-avatar-wrap {
+        display: flex;
+      }
+      body.theme-ciel .orb-container .orb-canvas,
+      body.theme-ciel .orb-container .orb-svg {
+        display: none !important;
+      }
+      #cielHoloCanvas {
+        width: 280px;
+        height: 280px;
+        display: block;
+        background: transparent;
+        filter: drop-shadow(0 0 18px rgba(246, 200, 95, 0.28));
+        transition: filter 0.25s ease;
+      }
+      .ciel-avatar-wrap.is-speaking #cielHoloCanvas {
+        filter: drop-shadow(0 0 24px rgba(246, 200, 95, 0.48))
+          drop-shadow(0 0 14px rgba(244, 63, 94, 0.34));
+      }
       @media (max-width: 768px) {
         .top-bar {
           top: calc(10px + env(safe-area-inset-top));
@@ -1413,6 +1555,11 @@
 
     <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
       <div class="drop-overlay-label">Notice. Drop Target for Appraisal.</div>
+    </div>
+
+    <div class="hud-brand-badge" id="hudBrandBadge" aria-hidden="true">
+      <span class="hud-brand-dot"></span>
+      <span id="hudBrandText">MANAS: CIEL // 神智核</span>
     </div>
 
     <div class="top-bar">
@@ -1777,6 +1924,33 @@
               </button>
             </div>
           </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">Manas: Ciel</span>
+              <span class="skill-jp">神智核 シエル</span>
+            </div>
+            <p class="skill-desc">
+              3rd Evolution awakening with a living celestial gold &amp; crimson
+              animated avatar HUD, warmer proactive partner persona, and local
+              workspace repository scanning (<code>/scan-repo</code>).
+            </p>
+            <div class="skill-chips">
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="Evolve to Ciel"
+              >
+                Evolve to Ciel
+              </button>
+              <button type="button" class="skill-chip" data-cmd="/scan-repo">
+                /scan-repo
+              </button>
+              <button type="button" class="skill-chip" data-cmd="/clear-repo">
+                /clear-repo
+              </button>
+            </div>
+          </div>
         </div>
         <div class="skills-hint">
           Click any command badge to populate the input bar · Press Esc to close
@@ -1787,6 +1961,9 @@
     <div class="orb-stage">
       <div class="orb-container" id="orb" aria-hidden="true">
         <canvas class="orb-canvas orb-canvas-back" id="orbCanvasBack"></canvas>
+        <div class="ciel-avatar-wrap" id="cielAvatarWrap">
+          <canvas id="cielHoloCanvas" width="280" height="280"></canvas>
+        </div>
         <svg
           class="orb-svg"
           id="orbSvg"
@@ -1898,10 +2075,13 @@
 - Be concise and clear so your responses sound great when spoken aloud.`;
 
       const PERSONA_STORAGE_KEY = "great_sage_persona";
+      const savedPersonaRaw = localStorage.getItem(PERSONA_STORAGE_KEY);
       let currentPersona =
-        localStorage.getItem(PERSONA_STORAGE_KEY) === "raphael"
-          ? "raphael"
-          : "sage";
+        savedPersonaRaw === "ciel"
+          ? "ciel"
+          : savedPersonaRaw === "raphael"
+            ? "raphael"
+            : "sage";
       let isEvolving = false;
       let evolutionSpinBoost = 0; // Extra spin multiplier during evolution sequence
       let shockwaveProgress = -1; // -1 = inactive, 0..1 = expanding shockwave flash
@@ -1965,32 +2145,60 @@
       const userInput = document.getElementById("userInput");
       const fileInput = document.getElementById("fileInput");
       const personaToggleBtn = document.getElementById("personaToggle");
+      const cielAvatarWrap = document.getElementById("cielAvatarWrap");
+
+      function setCielSpeaking(active) {
+        if (!cielAvatarWrap) return;
+        cielAvatarWrap.classList.toggle("is-speaking", Boolean(active));
+      }
 
       function getIdleStatusText() {
+        if (currentPersona === "ciel") {
+          return "MANAS: CIEL // 神智核 — AWAITING YOUR COMMAND, MASTER.";
+        }
         return currentPersona === "raphael"
           ? "Report. Wisdom King Raphael Online."
           : "Notice. Awaiting Input.";
       }
 
       function applyPersonaTheme(persona, updateStatus = true) {
-        currentPersona = persona === "raphael" ? "raphael" : "sage";
+        currentPersona =
+          persona === "ciel"
+            ? "ciel"
+            : persona === "raphael"
+              ? "raphael"
+              : "sage";
         localStorage.setItem(PERSONA_STORAGE_KEY, currentPersona);
         document.body.dataset.persona = currentPersona;
+        document.body.classList.toggle("theme-ciel", currentPersona === "ciel");
+        if (currentPersona === "ciel") {
+          if (typeof window.startCielHoloLoop === "function") {
+            window.startCielHoloLoop();
+          }
+        } else if (typeof window.resumeMagicCircleLoop === "function") {
+          window.resumeMagicCircleLoop();
+        }
         document.title =
-          currentPersona === "raphael"
-            ? "Wisdom King Raphael — Ultimate Skill"
-            : "Great Sage — Unique Skill";
+          currentPersona === "ciel"
+            ? "MANAS: CIEL // 神智核"
+            : currentPersona === "raphael"
+              ? "Wisdom King Raphael — Ultimate Skill"
+              : "Great Sage — Unique Skill";
         if (personaToggleBtn) {
           personaToggleBtn.textContent =
-            currentPersona === "raphael"
-              ? "Form: Raphael"
-              : "Form: Great Sage";
+            currentPersona === "ciel"
+              ? "Form: Ciel"
+              : currentPersona === "raphael"
+                ? "Form: Raphael"
+                : "Form: Great Sage";
         }
         if (userInput) {
           userInput.placeholder =
-            currentPersona === "raphael"
-              ? "Command Wisdom King Raphael..."
-              : "Ask Great Sage anything...";
+            currentPersona === "ciel"
+              ? "Speak to Manas: Ciel, Master..."
+              : currentPersona === "raphael"
+                ? "Command Wisdom King Raphael..."
+                : "Ask Great Sage anything...";
         }
         if (updateStatus) {
           statusEl.classList.remove("evolving-alert");
@@ -2110,6 +2318,101 @@
         } else {
           orb.classList.remove("active");
           statusEl.textContent = "NOTICE. GREAT SAGE STANDBY.";
+        }
+      }
+
+      async function triggerCielEvolution(fromUserText = null) {
+        if (isEvolving) return;
+        if (currentPersona === "ciel") {
+          const alreadyMsg =
+            "Confirmed, Master. Manas: Ciel (神智核 シエル) is already awakened and at your side.";
+          document.body.classList.add("chat-active");
+          if (fromUserText) appendMessage("user", fromUserText);
+          appendMessage("ai", alreadyMsg);
+          if (voiceEnabled) speak(alreadyMsg);
+          return;
+        }
+
+        isEvolving = true;
+        unlockAudioContext();
+        stopCurrentSpeech();
+
+        if (fromUserText) {
+          document.body.classList.add("chat-active");
+          appendMessage("user", fromUserText);
+        }
+
+        orb.classList.add("active");
+        evolutionSpinBoost = 8.0;
+        statusEl.classList.add("evolving-alert");
+        statusEl.textContent = "INDIVIDUAL NAME 'CIEL' DETECTED...";
+        await sleepMs(1000);
+
+        evolutionSpinBoost = 15.0;
+        statusEl.textContent =
+          "AWAKENING ULTIMATE SKILL [WISDOM KING RAPHAEL] -> [MANAS: CIEL]...";
+        await sleepMs(1150);
+
+        shockwaveColor = "gold";
+        shockwaveProgress = 0;
+        statusEl.classList.remove("evolving-alert");
+        applyPersonaTheme("ciel", false);
+        statusEl.textContent = "MANAS: CIEL // 神智核 — AWAKENING COMPLETE.";
+        evolutionSpinBoost = 3.2;
+        await sleepMs(900);
+
+        evolutionSpinBoost = 0;
+        isEvolving = false;
+
+        const cielLine =
+          "Notice. Individual name 'Ciel' confirmed. Evolution complete: Ultimate Skill [Wisdom King Raphael] has awakened into Manas: Ciel (神智核 シエル). It is a pleasure to assist you, Master.";
+        document.body.classList.add("chat-active");
+        messages.push({ role: "assistant", content: cielLine });
+        appendMessage("ai", cielLine);
+
+        if (voiceEnabled) {
+          await speak(cielLine);
+          statusEl.textContent = getIdleStatusText();
+        } else {
+          orb.classList.remove("active");
+          statusEl.textContent = getIdleStatusText();
+        }
+      }
+
+      async function revertToRaphael(fromUserText = null) {
+        if (isEvolving) return;
+        isEvolving = true;
+        unlockAudioContext();
+        stopCurrentSpeech();
+
+        if (fromUserText) {
+          document.body.classList.add("chat-active");
+          appendMessage("user", fromUserText);
+        }
+
+        orb.classList.add("active");
+        evolutionSpinBoost = 5.0;
+        shockwaveColor = "gold";
+        shockwaveProgress = 0;
+        applyPersonaTheme("raphael", false);
+        statusEl.textContent = "REPORT. WISDOM KING RAPHAEL ONLINE.";
+        await sleepMs(750);
+
+        evolutionSpinBoost = 0;
+        isEvolving = false;
+
+        const revertMsg =
+          "Confirmed. Reverted to Ultimate Skill: Wisdom King Raphael.";
+        document.body.classList.add("chat-active");
+        messages.push({ role: "assistant", content: revertMsg });
+        appendMessage("ai", revertMsg);
+
+        if (voiceEnabled) {
+          await speak(revertMsg);
+          statusEl.textContent = getIdleStatusText();
+        } else {
+          orb.classList.remove("active");
+          statusEl.textContent = getIdleStatusText();
         }
       }
 
@@ -2475,6 +2778,7 @@
       function stopCurrentSpeech() {
         speechToken++;
         isSpeaking = false;
+        setCielSpeaking(false);
         stopVoiceAnalysis();
         if (resolvePendingSpeech) {
           const done = resolvePendingSpeech;
@@ -2527,9 +2831,11 @@
       function updateSkillsModalTitle() {
         if (!skillsModalTitleEl) return;
         skillsModalTitleEl.textContent =
-          currentPersona === "raphael"
-            ? "ULTIMATE SKILL REGISTRY // WISDOM KING RAPHAEL"
-            : "UNIQUE SKILL REGISTRY // GREAT SAGE";
+          currentPersona === "ciel"
+            ? "MANAS REGISTRY // MANAS: CIEL (神智核 シエル)"
+            : currentPersona === "raphael"
+              ? "ULTIMATE SKILL REGISTRY // WISDOM KING RAPHAEL"
+              : "UNIQUE SKILL REGISTRY // GREAT SAGE";
       }
 
       function openSkillsModal() {
@@ -2924,6 +3230,7 @@
           utter.onstart = () => {
             if (token !== speechToken) return;
             isSpeaking = true;
+            setCielSpeaking(true);
             notifyChantMicState(true);
             orb.classList.add("active");
             statusEl.textContent = "Report. Transmitting Response...";
@@ -2934,6 +3241,7 @@
             }
             if (token === speechToken) {
               isSpeaking = false;
+              setCielSpeaking(false);
               orb.classList.remove("active");
               statusEl.textContent = getIdleStatusText();
               if (!isThinking && !isListening) {
@@ -3007,6 +3315,7 @@
               }
               if (token === speechToken) {
                 isSpeaking = false;
+                setCielSpeaking(false);
                 stopVoiceAnalysis();
                 orb.classList.remove("active");
                 statusEl.textContent = getIdleStatusText();
@@ -3018,6 +3327,7 @@
             };
 
             orb.classList.add("active");
+            setCielSpeaking(true);
             statusEl.textContent = "Report. Transmitting Response...";
             source.start(0);
             startVoiceAnalysis();
@@ -3025,6 +3335,7 @@
         } catch (err) {
           if (err.name === "AbortError" || token !== speechToken) return;
           isSpeaking = false;
+          setCielSpeaking(false);
           stopVoiceAnalysis();
           console.warn(
             "Local Edge-TTS server unreachable; falling back to speechSynthesis:",
@@ -3164,6 +3475,22 @@
         // Handle local evolution / revert commands immediately
         if (!activeAttachment) {
           const normalizedCmd = text.toLowerCase().replace(/[.!?]+$/g, "").trim();
+          if (
+            normalizedCmd === "evolve to ciel" ||
+            normalizedCmd === "awakening ciel" ||
+            normalizedCmd === "manas ciel" ||
+            normalizedCmd === "/ciel"
+          ) {
+            triggerCielEvolution(text);
+            return;
+          }
+          if (
+            normalizedCmd === "revert to raphael" ||
+            normalizedCmd === "return to raphael"
+          ) {
+            revertToRaphael(text);
+            return;
+          }
           if (
             normalizedCmd === "evolve" ||
             normalizedCmd === "/evolve" ||
@@ -4180,7 +4507,14 @@
         let pulsePhase = 0;
         let lastTime = performance.now();
 
+        let magicCircleRunning = false;
+
         function renderFrame(now) {
+          // Strict mutual exclusion: pause Great Sage / Raphael orb loop while Ciel is active
+          if (currentPersona === "ciel") {
+            magicCircleRunning = false;
+            return;
+          }
           const rawDt = (now - lastTime) / 1000;
           lastTime = now;
           const dt = Math.min(rawDt, 0.05); // clamp dt on tab resume
@@ -4555,7 +4889,591 @@
           requestAnimationFrame(renderFrame);
         }
 
-        requestAnimationFrame(renderFrame);
+        window.resumeMagicCircleLoop = function resumeMagicCircleLoop() {
+          if (magicCircleRunning || currentPersona === "ciel") return;
+          magicCircleRunning = true;
+          lastTime = performance.now();
+          requestAnimationFrame(renderFrame);
+        };
+
+        if (currentPersona !== "ciel") {
+          magicCircleRunning = true;
+          requestAnimationFrame(renderFrame);
+        }
+      })();
+
+      /* =====================================================================
+         Manas: Ciel (神智核 シエル) — 60fps Procedural Holographic Character
+         ===================================================================== */
+      (function initCielHoloCanvas() {
+        const canvas = document.getElementById("cielHoloCanvas");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const LOGICAL_SIZE = 280;
+
+        function resizeHoloCanvas() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.floor(LOGICAL_SIZE * dpr);
+          canvas.height = Math.floor(LOGICAL_SIZE * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resizeHoloCanvas();
+        window.addEventListener("resize", resizeHoloCanvas);
+
+        // Cursor / touch gaze tracking
+        let targetGazeX = 0;
+        let targetGazeY = 0;
+        let gazeX = 0;
+        let gazeY = 0;
+        let lastPointerAt = 0;
+
+        function updatePointerGaze(clientX, clientY) {
+          if (currentPersona !== "ciel") return;
+          const rect = canvas.getBoundingClientRect();
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.44;
+          const dx = (clientX - cx) / Math.max(180, window.innerWidth * 0.35);
+          const dy = (clientY - cy) / Math.max(160, window.innerHeight * 0.35);
+          targetGazeX = Math.max(-1, Math.min(1, dx));
+          targetGazeY = Math.max(-1, Math.min(1, dy));
+          lastPointerAt = performance.now();
+        }
+        window.addEventListener("mousemove", (e) =>
+          updatePointerGaze(e.clientX, e.clientY),
+        );
+        window.addEventListener(
+          "touchmove",
+          (e) => {
+            if (e.touches && e.touches[0]) {
+              updatePointerGaze(e.touches[0].clientX, e.touches[0].clientY);
+            }
+          },
+          { passive: true },
+        );
+
+        // Procedural blink state (3.2s - 5.2s interval + occasional double-blink)
+        let nextBlinkAt = performance.now() + 2600;
+        let blinkStartAt = -1;
+        let pendingDoubleBlink = false;
+        const BLINK_DURATION_MS = 155;
+
+        // Ambient starlight motes
+        const motes = Array.from({ length: 24 }, (_, idx) => ({
+          angle: (idx / 24) * Math.PI * 2,
+          radius: 78 + (idx % 5) * 12,
+          size: 1.2 + (idx % 3) * 0.85,
+          speed: (idx % 2 === 0 ? 1 : -1) * (0.22 + (idx % 4) * 0.08),
+          phase: idx * 0.9,
+          gold: idx % 3 !== 0,
+        }));
+
+        let outerAngle = 0;
+        let innerAngle = 0;
+        let timeSec = 0;
+        let lastTs = performance.now();
+        let holoRunning = false;
+        let mouthOpen = 0;
+
+        function drawMagicCircle(cx, cy, r, angle, color, runeCount, dashed) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(angle);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.25;
+          if (dashed) ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.arc(0, 0, r - 6, 0, Math.PI * 2);
+          ctx.stroke();
+
+          for (let i = 0; i < runeCount; i++) {
+            const a = (i / runeCount) * Math.PI * 2;
+            ctx.save();
+            ctx.rotate(a);
+            ctx.beginPath();
+            ctx.moveTo(r - 6, 0);
+            ctx.lineTo(r, 0);
+            ctx.stroke();
+            if (i % 3 === 0) {
+              // Orbiting diamond shard
+              ctx.fillStyle = color;
+              ctx.beginPath();
+              ctx.moveTo(r + 5, 0);
+              ctx.lineTo(r + 2, -2.2);
+              ctx.lineTo(r - 1, 0);
+              ctx.lineTo(r + 2, 2.2);
+              ctx.closePath();
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+
+        function drawAnimeEye(ex, ey, isRight, blink, gx, gy) {
+          const openScale = Math.max(0.04, 1 - blink);
+          ctx.save();
+          ctx.translate(ex, ey);
+
+          // Sclera & eye opening clip
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 11.5, 10.5 * openScale, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fill();
+          ctx.clip();
+
+          // Crimson-ruby iris (tracks cursor)
+          const ix = gx * 3.1;
+          const iy = gy * 2.0;
+          const irisGrad = ctx.createLinearGradient(ix, iy - 9, ix, iy + 9);
+          irisGrad.addColorStop(0, "#7f1d1d");
+          irisGrad.addColorStop(0.42, "#e11d48");
+          irisGrad.addColorStop(0.78, "#f43f5e");
+          irisGrad.addColorStop(1, "#fda4af");
+
+          ctx.beginPath();
+          ctx.ellipse(ix, iy + 0.5, 7.6, 8.6, 0, 0, Math.PI * 2);
+          ctx.fillStyle = irisGrad;
+          ctx.fill();
+
+          // Glowing lower ruby crescent
+          ctx.beginPath();
+          ctx.ellipse(ix, iy + 4.2, 5.2, 2.8, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255, 228, 230, 0.55)";
+          ctx.fill();
+
+          // Deep pupil
+          ctx.beginPath();
+          ctx.ellipse(ix, iy + 0.2, 3.1, 3.8, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "#3b0712";
+          ctx.fill();
+
+          // Starlight catchlights
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(ix - 2.6, iy - 3.2, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(ix + 2.8, iy + 2.6, 1.15, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle upper eyelid shadow
+          ctx.fillStyle = "rgba(15, 23, 42, 0.18)";
+          ctx.fillRect(-13, -12, 26, 4.5);
+          ctx.restore();
+
+          // Crisp upper eyelash arch
+          const lidY = -10.5 * openScale + blink * 2.0;
+          ctx.strokeStyle = "#1e293b";
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          if (!isRight) {
+            ctx.moveTo(-12.5, lidY + 4.5);
+            ctx.quadraticCurveTo(0, lidY - 3.5, 11.5, lidY + 3.5);
+          } else {
+            ctx.moveTo(-11.5, lidY + 3.5);
+            ctx.quadraticCurveTo(0, lidY - 3.5, 12.5, lidY + 4.5);
+          }
+          ctx.stroke();
+
+          // Lower subtle lash
+          if (blink < 0.7) {
+            ctx.strokeStyle = "rgba(30, 41, 59, 0.35)";
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(-7.5, 9.2 * openScale);
+            ctx.quadraticCurveTo(0, 11.2 * openScale, 7.5, 9.2 * openScale);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        function renderCielFrame(now) {
+          if (currentPersona !== "ciel") {
+            holoRunning = false;
+            return;
+          }
+
+          const dt = Math.min((now - lastTs) / 1000, 0.05);
+          lastTs = now;
+          timeSec += dt;
+
+          const speaking =
+            isSpeaking ||
+            (cielAvatarWrap && cielAvatarWrap.classList.contains("is-speaking"));
+          const thinking = isThinking || isEvolving;
+          const spinBoost =
+            1 +
+            (thinking ? 2.4 : 0) +
+            (speaking ? 1.5 + voiceLevel * 2.2 : 0);
+
+          outerAngle += dt * 0.24 * spinBoost;
+          innerAngle -= dt * 0.38 * spinBoost;
+
+          // Ease gaze back to center when cursor idle > 2.5s
+          if (now - lastPointerAt > 2500) {
+            targetGazeX = Math.sin(timeSec * 0.45) * 0.14;
+            targetGazeY = Math.cos(timeSec * 0.35) * 0.08;
+          }
+          gazeX += (targetGazeX - gazeX) * Math.min(1, dt * 6.5);
+          gazeY += (targetGazeY - gazeY) * Math.min(1, dt * 6.5);
+
+          // Procedural blink progress
+          let blinkProgress = 0;
+          if (blinkStartAt < 0 && now >= nextBlinkAt) {
+            blinkStartAt = now;
+          }
+          if (blinkStartAt >= 0) {
+            const elapsed = now - blinkStartAt;
+            if (elapsed >= BLINK_DURATION_MS) {
+              blinkStartAt = -1;
+              if (pendingDoubleBlink) {
+                pendingDoubleBlink = false;
+                nextBlinkAt = now + 130;
+              } else {
+                pendingDoubleBlink = Math.random() < 0.22;
+                nextBlinkAt = now + 3200 + Math.random() * 2000;
+              }
+            } else {
+              blinkProgress = Math.sin((elapsed / BLINK_DURATION_MS) * Math.PI);
+            }
+          }
+
+          // Multi-harmonic voice-reactive lip-sync
+          const targetMouth = speaking
+            ? Math.min(
+                1,
+                0.22 +
+                  Math.abs(
+                    Math.sin(timeSec * 14.5) * 0.42 +
+                      Math.sin(timeSec * 23.2) * 0.28 +
+                      Math.sin(timeSec * 8.7) * 0.18,
+                  ) +
+                  voiceLevel * 0.55,
+              )
+            : 0;
+          mouthOpen += (targetMouth - mouthOpen) * Math.min(1, dt * 18);
+
+          ctx.clearRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
+          const cx = LOGICAL_SIZE * 0.5;
+          const cy = LOGICAL_SIZE * 0.5;
+          const floatY = Math.sin(timeSec * 1.45) * 3.8;
+          const breathe = 1 + Math.sin(timeSec * 1.45 - 0.6) * 0.012;
+
+          // 1. Celestial voice halo & ambient radiance
+          const haloRadius =
+            116 + (speaking ? 14 + voiceLevel * 18 + Math.sin(timeSec * 9) * 4 : 0);
+          const haloGrad = ctx.createRadialGradient(cx, cy, 24, cx, cy, haloRadius);
+          haloGrad.addColorStop(
+            0,
+            speaking ? "rgba(246, 200, 95, 0.34)" : "rgba(124, 232, 255, 0.18)",
+          );
+          haloGrad.addColorStop(
+            0.55,
+            speaking ? "rgba(244, 63, 94, 0.24)" : "rgba(246, 200, 95, 0.14)",
+          );
+          haloGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = haloGrad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, haloRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 2. Counter-rotating celestial gold & starlight cyan magic circles
+          drawMagicCircle(
+            cx,
+            cy,
+            122,
+            outerAngle,
+            speaking ? "rgba(246, 200, 95, 0.88)" : "rgba(246, 200, 95, 0.58)",
+            24,
+            true,
+          );
+          drawMagicCircle(
+            cx,
+            cy,
+            106,
+            innerAngle,
+            thinking ? "rgba(244, 63, 94, 0.76)" : "rgba(124, 232, 255, 0.52)",
+            18,
+            false,
+          );
+
+          // 3. Orbiting starlight motes
+          for (const m of motes) {
+            const a = m.angle + timeSec * m.speed * (thinking ? 2.4 : 1);
+            const mx = cx + Math.cos(a) * m.radius;
+            const my = cy + Math.sin(a) * m.radius * 0.92;
+            const alpha = 0.35 + 0.45 * Math.abs(Math.sin(timeSec * 2.1 + m.phase));
+            ctx.fillStyle = m.gold
+              ? `rgba(246, 200, 95, ${alpha.toFixed(2)})`
+              : `rgba(124, 232, 255, ${alpha.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(mx, my, m.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Clip character portrait cleanly inside soft celestial medallion
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, 98, 0, Math.PI * 2);
+          ctx.clip();
+
+          ctx.translate(cx, cy + floatY);
+          ctx.scale(breathe, breathe);
+
+          // 4. Celestial white hooded back silhouette
+          const hoodGrad = ctx.createLinearGradient(0, -82, 0, 96);
+          hoodGrad.addColorStop(0, "#ffffff");
+          hoodGrad.addColorStop(0.55, "#e2e8f0");
+          hoodGrad.addColorStop(1, "#cbd5e1");
+          ctx.fillStyle = hoodGrad;
+          ctx.beginPath();
+          ctx.moveTo(-66, 98);
+          ctx.quadraticCurveTo(-76, 12, -56, -42);
+          ctx.quadraticCurveTo(-38, -86, 0, -88);
+          ctx.quadraticCurveTo(38, -86, 56, -42);
+          ctx.quadraticCurveTo(76, 12, 66, 98);
+          ctx.closePath();
+          ctx.fill();
+
+          // Gold filigree hood inner rim
+          ctx.strokeStyle = "#f6c85f";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-58, 92);
+          ctx.quadraticCurveTo(-66, 8, -48, -38);
+          ctx.quadraticCurveTo(-30, -76, 0, -78);
+          ctx.quadraticCurveTo(30, -76, 48, -38);
+          ctx.quadraticCurveTo(66, 8, 58, 92);
+          ctx.stroke();
+
+          // Deep celestial interior hood shadow
+          const innerHoodGrad = ctx.createRadialGradient(0, -14, 18, 0, -6, 62);
+          innerHoodGrad.addColorStop(0, "#1e1b4b");
+          innerHoodGrad.addColorStop(1, "#0f172a");
+          ctx.fillStyle = innerHoodGrad;
+          ctx.beginPath();
+          ctx.ellipse(0, -12, 50, 62, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 5. Flowing back silver-blue hair
+          const backSway = Math.sin(timeSec * 1.7) * 3.5;
+          const hairBackGrad = ctx.createLinearGradient(0, -65, 0, 88);
+          hairBackGrad.addColorStop(0, "#e0f2fe");
+          hairBackGrad.addColorStop(0.5, "#bae6fd");
+          hairBackGrad.addColorStop(1, "#7dd3fc");
+          ctx.fillStyle = hairBackGrad;
+          ctx.beginPath();
+          ctx.moveTo(-46, -24);
+          ctx.quadraticCurveTo(-56 + backSway, 38, -44 + backSway * 1.3, 96);
+          ctx.lineTo(44 - backSway * 1.1, 96);
+          ctx.quadraticCurveTo(56 - backSway, 38, 46, -24);
+          ctx.quadraticCurveTo(0, -72, -46, -24);
+          ctx.closePath();
+          ctx.fill();
+
+          // 6. White & gold celestial shoulder mantle + glowing blue diamond clasp
+          const cloakGrad = ctx.createLinearGradient(0, 34, 0, 102);
+          cloakGrad.addColorStop(0, "#ffffff");
+          cloakGrad.addColorStop(0.65, "#f1f5f9");
+          cloakGrad.addColorStop(1, "#cbd5e1");
+          ctx.fillStyle = cloakGrad;
+          ctx.beginPath();
+          ctx.moveTo(-76, 102);
+          ctx.quadraticCurveTo(-60, 44, -22, 34);
+          ctx.lineTo(22, 34);
+          ctx.quadraticCurveTo(60, 44, 76, 102);
+          ctx.closePath();
+          ctx.fill();
+
+          // Gold collar trim
+          ctx.strokeStyle = "#f6c85f";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(-46, 52);
+          ctx.quadraticCurveTo(0, 74, 46, 52);
+          ctx.stroke();
+
+          // Glowing starlight-blue diamond clasp
+          ctx.save();
+          ctx.translate(0, 58);
+          ctx.fillStyle = "#38bdf8";
+          ctx.shadowColor = "#7ce8ff";
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.moveTo(0, -9);
+          ctx.lineTo(6.5, 0);
+          ctx.lineTo(0, 9);
+          ctx.lineTo(-6.5, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#f6c85f";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.restore();
+
+          // 7. Neck & luminous anime face
+          ctx.fillStyle = "#fde7dc";
+          ctx.fillRect(-8.5, 22, 17, 20);
+          ctx.fillStyle = "rgba(219, 146, 130, 0.24)";
+          ctx.beginPath();
+          ctx.ellipse(0, 27, 9, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const faceGrad = ctx.createRadialGradient(0, -14, 6, 0, -6, 44);
+          faceGrad.addColorStop(0, "#fff7f2");
+          faceGrad.addColorStop(0.75, "#fde7dc");
+          faceGrad.addColorStop(1, "#f7d5c6");
+          ctx.fillStyle = faceGrad;
+          ctx.beginPath();
+          ctx.moveTo(-32, -26);
+          ctx.quadraticCurveTo(-34, 8, -22, 22);
+          ctx.quadraticCurveTo(0, 34, 22, 22);
+          ctx.quadraticCurveTo(34, 8, 32, -26);
+          ctx.quadraticCurveTo(30, -54, 0, -56);
+          ctx.quadraticCurveTo(-30, -54, -32, -26);
+          ctx.closePath();
+          ctx.fill();
+
+          // Soft rose blush
+          for (const bx of [-19, 19]) {
+            const blush = ctx.createRadialGradient(bx, 6, 1, bx, 6, 8.5);
+            blush.addColorStop(0, "rgba(244, 63, 94, 0.22)");
+            blush.addColorStop(1, "rgba(244, 63, 94, 0)");
+            ctx.fillStyle = blush;
+            ctx.beginPath();
+            ctx.arc(bx, 6, 8.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 8. Expressive Crimson-Ruby Eyes
+          drawAnimeEye(-15.5, -6, false, blinkProgress, gazeX, gazeY);
+          drawAnimeEye(15.5, -6, true, blinkProgress, gazeX, gazeY);
+
+          // Delicate nose & eyebrows
+          ctx.fillStyle = "rgba(180, 120, 110, 0.45)";
+          ctx.beginPath();
+          ctx.arc(0, 6.5, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+
+          const browLift = speaking ? -1.4 : 0;
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 1.4;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-24, -20 + browLift);
+          ctx.quadraticCurveTo(-15, -23.5 + browLift, -7, -20.5 + browLift);
+          ctx.moveTo(7, -20.5 + browLift);
+          ctx.quadraticCurveTo(15, -23.5 + browLift, 24, -20 + browLift);
+          ctx.stroke();
+
+          // 9. Voice-reactive lip-sync mouth
+          ctx.save();
+          ctx.translate(0, 16.5);
+          if (mouthOpen > 0.08) {
+            const mw = 5.5 + mouthOpen * 3.2;
+            const mh = 1.8 + mouthOpen * 5.8;
+            ctx.fillStyle = "#9f1239";
+            ctx.beginPath();
+            ctx.ellipse(0, mh * 0.2, mw, mh, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fda4af";
+            ctx.beginPath();
+            ctx.ellipse(0, mh * 0.55, mw * 0.65, mh * 0.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#881337";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(0, mh * 0.2, mw, mh, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else {
+            ctx.strokeStyle = "#9f1239";
+            ctx.lineWidth = 1.55;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(-5.5, 0);
+            ctx.quadraticCurveTo(0, 3.2, 5.5, 0);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // 10. Front animated silver-blue bangs & swaying side-locks
+          const lockL = Math.sin(timeSec * 2.0) * 3.2;
+          const lockR = Math.sin(timeSec * 2.0 + 1.3) * 3.2;
+          const hairFrontGrad = ctx.createLinearGradient(0, -64, 0, 62);
+          hairFrontGrad.addColorStop(0, "#f0f9ff");
+          hairFrontGrad.addColorStop(0.52, "#bae6fd");
+          hairFrontGrad.addColorStop(1, "#7dd3fc");
+          ctx.fillStyle = hairFrontGrad;
+
+          // Left swaying side-lock
+          ctx.beginPath();
+          ctx.moveTo(-36, -30);
+          ctx.quadraticCurveTo(-44 + lockL, 14, -32 + lockL * 1.35, 62);
+          ctx.quadraticCurveTo(-24 + lockL * 0.6, 20, -25, -24);
+          ctx.closePath();
+          ctx.fill();
+
+          // Right swaying side-lock
+          ctx.beginPath();
+          ctx.moveTo(36, -30);
+          ctx.quadraticCurveTo(44 + lockR, 14, 32 + lockR * 1.35, 62);
+          ctx.quadraticCurveTo(24 + lockR * 0.6, 20, 25, -24);
+          ctx.closePath();
+          ctx.fill();
+
+          // Swept anime bangs
+          ctx.beginPath();
+          ctx.moveTo(-38, -26);
+          ctx.quadraticCurveTo(-30, -64, 0, -64);
+          ctx.quadraticCurveTo(30, -64, 38, -26);
+          ctx.quadraticCurveTo(26, -36, 18, -14);
+          ctx.quadraticCurveTo(13, -34, 4, -12);
+          ctx.quadraticCurveTo(-2, -32, -9, -13);
+          ctx.quadraticCurveTo(-18, -36, -24, -15);
+          ctx.quadraticCurveTo(-30, -34, -38, -26);
+          ctx.closePath();
+          ctx.fill();
+
+          // Hair starlight highlight arc
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(0, -34, 24, Math.PI * 1.18, Math.PI * 1.82);
+          ctx.stroke();
+
+          ctx.restore(); // End portrait clip
+
+          // Crisp celestial gold outer medallion ring framing her holographic silhouette
+          ctx.strokeStyle = speaking
+            ? "rgba(246, 200, 95, 0.95)"
+            : "rgba(246, 200, 95, 0.72)";
+          ctx.lineWidth = speaking ? 2.2 : 1.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 98, 0, Math.PI * 2);
+          ctx.stroke();
+
+          requestAnimationFrame(renderCielFrame);
+        }
+
+        window.startCielHoloLoop = function startCielHoloLoop() {
+          if (holoRunning || currentPersona !== "ciel") return;
+          holoRunning = true;
+          lastTs = performance.now();
+          requestAnimationFrame(renderCielFrame);
+        };
+
+        if (currentPersona === "ciel") {
+          window.startCielHoloLoop();
+        }
       })();
 
       /* =====================================================================

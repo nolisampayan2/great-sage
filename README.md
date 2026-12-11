@@ -31,15 +31,17 @@ A lightweight, CPU-friendly native Windows desktop AI assistant inspired by *Tha
 
 ## Core & Evolved Skills
 
-### 1. Evolution: Wisdom King Raphael (Dual-Persona UI & Prompt)
-Persisted in `localStorage`, complete with a ~3.5-second animated anime transformation sequence (overdrive ring spin, status glitch readouts, expanding white-gold shockwave flash, and spoken *Voice of the World* announcement).
+### 1. 3-Stage Evolution: Great Sage → Wisdom King Raphael → Manas: Ciel (`神智核 シエル`)
+Persisted in `localStorage`, complete with animated anime transformation sequences (overdrive ring spin, status glitch readouts, expanding shockwave flash, and spoken announcements):
 
 | Form | Visual Aesthetic | Persona Style |
 | --- | --- | --- |
-| **Great Sage** *(Default)* | Deep obsidian `#050a0c`, emerald-teal (`#10b981`) & ice-cyan (`#67e8f9`) nebula glow, 3D tilted white/cyan gyroscope orbital rings, rotating hexagon frame, and 18 floating holographic data windows. | Calm, polite, analytical (`"Notice."`, `"Affirmative."`, `"Answer."`). |
-| **Wisdom King Raphael** *(Evolved)* | Deep obsidian `#08060c`, warm gold (`#f5c84c`) & crimson-gold (`#ef4444` / `#dc2626`) overdrive aura, rotating golden runic SVG magic circle with 36 arcane glyphs and 12-sided dodecagon core. | Sovereign, razor-sharp, hyper-tactical, subtly protective (`"Report."`, `"Confirmed."`). |
+| **Great Sage** *(Stage 1 — Default)* | Deep obsidian `#050a0c`, emerald-teal (`#10b981`) & ice-cyan (`#67e8f9`) nebula glow, 3D tilted white/cyan gyroscope orbital rings, rotating hexagon frame, and 18 floating holographic data windows. | Calm, polite, analytical (`"Notice."`, `"Affirmative."`, `"Answer."`). |
+| **Wisdom King Raphael** *(Stage 2 — Ultimate Skill)* | Deep obsidian `#08060c`, warm gold (`#f5c84c`) & crimson-gold (`#ef4444` / `#dc2626`) overdrive aura, rotating golden runic SVG magic circle with 36 arcane glyphs and 12-sided dodecagon core. | Sovereign, razor-sharp, hyper-tactical, subtly protective (`"Report."`, `"Confirmed."`). |
+| **Manas: Ciel (`神智核 シエル`)** *(Stage 3 — Awakened)* | Celestial Gold (`#F6C85F`), Crimson Eye Accent (`#F43F5E`), and Starlight Cyan (`#7CE8FF`) HUD with a living animated circular avatar (`GET /ciel-avatar` → `ciel_avatar.jpg`), idle breathing & periodic eye-blink overlay, rotating dual celestial rings, and voice-reactive `.is-speaking` halo/shimmer. | Sharper, warmer, slightly proud, proactive partner who addresses you as Master and anticipates edge cases (`"Confirmed."`, `"Analysis complete."`). |
 
-- **Commands:** `"evolve"`, `"evolve to raphael"`, `"awaken raphael"`, `"wisdom king raphael"` → evolve; `"revert to great sage"`, `"return to great sage"` → revert.
+- **Evolution Commands:** `"evolve to raphael"` / `"evolve"` → Stage 2; `"evolve to ciel"` / `"awakening ciel"` / `"manas ciel"` → Stage 3; `"revert to raphael"` / `"revert to great sage"` → revert.
+- **Workspace / Repo Awareness (`desktop`):** Run **`/scan-repo`** (or `/scan-repo <subpath>`) to map the local project tree, key files, and line counts into `repo_context.json` (git-ignored) so Ciel references your codebase layout in follow-up coding questions. Run **`/clear-repo`** to unload. (Gracefully notes desktop-only on `IS_VERCEL=1` while keeping Ciel's persona and animated avatar active.)
 
 ### 2. Thought Acceleration (Instant Highlight Context)
 Highlight any text, error message, or code snippet in any Windows app and press **`Ctrl + Alt + G`**:

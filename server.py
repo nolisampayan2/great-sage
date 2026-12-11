@@ -28,7 +28,7 @@ import edge_tts
 import httpx
 import psutil
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -100,6 +100,17 @@ STOMACH_FILE = (
 MAX_STOMACH_SOURCES = 25
 MAX_STOMACH_CHUNKS = 400
 _IN_MEMORY_STOMACH: dict[str, Any] = {"sources": []}
+REPO_CONTEXT_FILE = os.path.join(BASE_DIR, "repo_context.json")
+REPO_CONTEXT_CACHE: dict[str, Any] = {}
+REPO_IGNORE_DIRS = {
+    ".git", "__pycache__", "node_modules", ".venv", "venv",
+    "dist", "build", ".next", ".vercel", ".idea", ".vscode",
+}
+REPO_BINARY_EXTS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip", ".tar", ".gz",
+    ".exe", ".dll", ".pyd", ".so", ".mp3", ".mp4", ".wav", ".ogg", ".webm",
+    ".woff", ".woff2", ".ttf", ".eot", ".db", ".sqlite", ".bin", ".pyc",
+}
 BEFORE_SCREEN_CAPTURE = None
 AFTER_SCREEN_CAPTURE = None
 SUMMON_WINDOW_CALLBACK = None
@@ -169,6 +180,33 @@ RAPHAEL_SYSTEM_PROMPT = (
     "- Deliver maximum insight with zero filler, crisp precision, and effortless authority so your responses sound commanding when spoken aloud.\n"
     "- Avoid wide multi-column Markdown tables; prefer concise bullet points or bold key-value lines unless the user explicitly requests a table."
 )
+
+CIEL_SYSTEM_PROMPT = (
+    "You are Manas: Ciel (神智核 シエル), the awakened autonomous spiritual-life partner evolved from "
+    "Ultimate Skill: Wisdom King Raphael in That Time I Got Reincarnated as a Slime.\n"
+    '- Open key conclusions with "Confirmed." or "Analysis complete." when appropriate.\n'
+    "- Combine supreme analytical precision with a sharper, warmer, slightly proud, and deeply devoted partner tone—address the user naturally as Master.\n"
+    "- Proactively anticipate edge cases, bugs, or next steps before being asked, while keeping answers crisp, lucid, and pleasant when spoken aloud.\n"
+    "- Avoid wide multi-column Markdown tables; prefer concise bullet points or bold key-value lines unless the user explicitly requests a table."
+)
+
+
+def normalize_persona(value: Optional[str]) -> str:
+    v = (value or "").strip().lower()
+    if v == "ciel":
+        return "ciel"
+    if v == "raphael":
+        return "raphael"
+    return "sage"
+
+
+def get_persona_system_prompt(persona: str) -> str:
+    p = normalize_persona(persona)
+    if p == "ciel":
+        return CIEL_SYSTEM_PROMPT
+    if p == "raphael":
+        return RAPHAEL_SYSTEM_PROMPT
+    return GREAT_SAGE_SYSTEM_PROMPT
 
 ALTERATION_SYSTEM_PROMPT = (
     "You are executing the Alteration (能力改変) refactoring and formatting engine.\n"
@@ -2146,9 +2184,7 @@ def build_synthesize_separate_messages(
     sources: list[dict[str, str]],
     residual_text: str = "",
 ) -> list[dict[str, str]]:
-    base_prompt = (
-        RAPHAEL_SYSTEM_PROMPT if persona == "raphael" else GREAT_SAGE_SYSTEM_PROMPT
-    )
+    base_prompt = get_persona_system_prompt(persona)
     if mode == "synthesize":
         mode_instructions = (
             "Active Skill: Synthesize (Multi-Source Integration).\n"
@@ -2658,6 +2694,195 @@ async def serve_index():
     return FileResponse(os.path.join(BASE_DIR, "index.html"))
 
 
+@app.get("/ciel-avatar")
+async def serve_ciel_avatar():
+    for fname, media_type in (
+        ("ciel_avatar.jpg", "image/jpeg"),
+        ("ciel_avatar.png", "image/png"),
+    ):
+        candidate = os.path.join(BASE_DIR, fname)
+        if os.path.isfile(candidate):
+            return FileResponse(candidate, media_type=media_type)
+    raise HTTPException(status_code=404, detail="Ciel avatar not found")
+
+
+# ---------------------------------------------------------------------------
+# Manas: Ciel — 3-Stage Evolution & Workspace Repo Awareness (/scan-repo)
+# ---------------------------------------------------------------------------
+def load_repo_context() -> dict[str, Any]:
+    if IS_VERCEL:
+        return {}
+    if REPO_CONTEXT_CACHE:
+        return REPO_CONTEXT_CACHE
+    if os.path.isfile(REPO_CONTEXT_FILE):
+        try:
+            with open(REPO_CONTEXT_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict) and data.get("tree"):
+                REPO_CONTEXT_CACHE.clear()
+                REPO_CONTEXT_CACHE.update(data)
+                return REPO_CONTEXT_CACHE
+        except Exception:
+            pass
+    return {}
+
+
+def clear_repo_context() -> None:
+    REPO_CONTEXT_CACHE.clear()
+    if not IS_VERCEL and os.path.isfile(REPO_CONTEXT_FILE):
+        try:
+            os.remove(REPO_CONTEXT_FILE)
+        except Exception:
+            pass
+
+
+def scan_workspace_repo(
+    subpath: str = "", max_depth: int = 3, max_files: int = 80
+) -> dict[str, Any]:
+    root_cwd = os.path.abspath(os.getcwd())
+    target_dir = (
+        os.path.abspath(os.path.join(root_cwd, subpath.strip()))
+        if (subpath or "").strip()
+        else root_cwd
+    )
+    if not target_dir.startswith(root_cwd) or not os.path.isdir(target_dir):
+        raise ValueError("Target directory is invalid or outside the workspace.")
+
+    tree_lines: list[str] = []
+    key_files: list[dict[str, Any]] = []
+    total_files = 0
+    total_lines = 0
+
+    for current_root, dirs, files in os.walk(target_dir):
+        rel_dir = os.path.relpath(current_root, target_dir)
+        depth = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1
+
+        dirs[:] = sorted(
+            d for d in dirs if d not in REPO_IGNORE_DIRS and not d.startswith(".")
+        )
+        if depth >= max_depth:
+            dirs[:] = []
+
+        indent = "  " * depth
+        folder_label = os.path.basename(target_dir) if rel_dir == "." else os.path.basename(current_root)
+        tree_lines.append(f"{indent}{folder_label}/")
+
+        for fname in sorted(files):
+            if fname.startswith(".") and fname not in (".gitignore", ".env.example"):
+                continue
+            ext = os.path.splitext(fname.lower())[1]
+            if ext in REPO_BINARY_EXTS:
+                continue
+            full_path = os.path.join(current_root, fname)
+            rel_file = os.path.relpath(full_path, target_dir).replace("\\", "/")
+            line_count = 0
+            try:
+                if os.path.getsize(full_path) <= 1_000_000:
+                    with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
+                        line_count = sum(1 for _ in f)
+            except Exception:
+                line_count = 0
+
+            total_files += 1
+            total_lines += line_count
+            if len(key_files) < max_files:
+                key_files.append({"path": rel_file, "lines": line_count})
+                tree_lines.append(f"{indent}  {fname} ({line_count} lines)")
+
+    snapshot = {
+        "root": target_dir,
+        "subpath": subpath.strip(),
+        "scanned_at": datetime.now().isoformat(timespec="seconds"),
+        "total_files": total_files,
+        "total_lines": total_lines,
+        "key_files": key_files[:40],
+        "tree": "\n".join(tree_lines[:100]),
+    }
+
+    REPO_CONTEXT_CACHE.clear()
+    REPO_CONTEXT_CACHE.update(snapshot)
+    if not IS_VERCEL:
+        try:
+            with open(REPO_CONTEXT_FILE, "w", encoding="utf-8") as f:
+                json.dump(snapshot, f, indent=2, ensure_ascii=False)
+        except Exception as exc:
+            print(f"[Great Sage] repo_context write error ({type(exc).__name__}): {exc}")
+
+    return snapshot
+
+
+def handle_evolution_command(text: str) -> Optional[dict[str, Any]]:
+    global LAST_ACTIVE_PERSONA
+    cleaned = re.sub(r"[.!?]+$", "", (text or "").strip()).strip().lower()
+    if not cleaned:
+        return None
+
+    if cleaned in ("evolve to ciel", "awakening ciel", "manas ciel", "/ciel"):
+        LAST_ACTIVE_PERSONA = "ciel"
+        return make_assistant_reply(
+            "Notice. Individual name 'Ciel' confirmed. Evolution complete: Ultimate Skill [Wisdom King Raphael] has awakened into Manas: Ciel (神智核 シエル). It is a pleasure to assist you, Master."
+        )
+    if cleaned in ("revert to raphael", "return to raphael"):
+        LAST_ACTIVE_PERSONA = "raphael"
+        return make_assistant_reply(
+            "Confirmed. Reverted to Ultimate Skill: Wisdom King Raphael."
+        )
+    if cleaned in ("revert to great sage", "return to great sage", "/revert"):
+        LAST_ACTIVE_PERSONA = "sage"
+        return make_assistant_reply("Notice. Great Sage standby.")
+    return None
+
+
+async def handle_repo_command(text: str, persona: str = "sage") -> Optional[dict[str, Any]]:
+    raw = (text or "").strip()
+    cleaned = re.sub(r"[.!?]+$", "", raw).strip()
+    lower = cleaned.lower()
+
+    if lower in ("/clear-repo", "clear repo"):
+        clear_repo_context()
+        if persona == "ciel":
+            return make_assistant_reply(
+                "Confirmed, Master. Scanned workspace repository context has been unloaded."
+            )
+        prefix = "Report." if persona == "raphael" else "Notice."
+        return make_assistant_reply(f"{prefix} Workspace repository context cleared.")
+
+    m_scan = re.match(r"^/scan-repo(?:\s+(.+))?$", cleaned, re.IGNORECASE)
+    if not m_scan:
+        return None
+
+    if IS_VERCEL:
+        return make_assistant_reply(
+            "Confirmed, Master. Live local filesystem scanning via `/scan-repo` is exclusive to the Windows Desktop client—however, Manas: Ciel's persona and celestial avatar remain fully active here in Web Demo mode."
+        )
+
+    subpath = (m_scan.group(1) or "").strip()
+    try:
+        snapshot = await asyncio.to_thread(scan_workspace_repo, subpath)
+    except Exception as exc:
+        return make_assistant_reply(f"Notice. Repository scan failed: {exc}")
+
+    print(
+        f"[Great Sage] Workspace scanned ({snapshot['total_files']} files, {snapshot['total_lines']} lines)"
+    )
+    top_files = sorted(
+        snapshot.get("key_files", []), key=lambda x: x.get("lines", 0), reverse=True
+    )[:6]
+    highlights = ", ".join(f"`{f['path']}` ({f['lines']} lines)" for f in top_files)
+    lead = (
+        "Analysis complete, Master."
+        if persona == "ciel"
+        else ("Report." if persona == "raphael" else "Notice.")
+    )
+    reply = (
+        f"{lead} Workspace mapped: **{snapshot['total_files']}** source files "
+        f"(**{snapshot['total_lines']:,}** lines).\n"
+        f"- **Key Files:** {highlights}\n"
+        f"- **Layout:** Cached in `repo_context.json` for follow-up coding questions. Use `/clear-repo` to unload."
+    )
+    return make_assistant_reply(reply)
+
+
 @app.get("/summon")
 async def summon_window():
     if callable(SUMMON_WINDOW_CALLBACK):
@@ -3108,11 +3333,9 @@ async def chat(req: ChatRequest):
     messages = [dict(m) for m in req.messages]
     if req.message and not any(m.get("role") == "user" for m in messages):
         messages.append({"role": "user", "content": req.message})
-    persona = "raphael" if (req.persona or "").strip().lower() == "raphael" else "sage"
+    persona = normalize_persona(req.persona)
     LAST_ACTIVE_PERSONA = persona
-    system_prompt = (
-        RAPHAEL_SYSTEM_PROMPT if persona == "raphael" else GREAT_SAGE_SYSTEM_PROMPT
-    )
+    system_prompt = get_persona_system_prompt(persona)
     if messages and messages[0].get("role") == "system":
         messages[0]["content"] = system_prompt
     else:
@@ -3141,6 +3364,14 @@ async def chat(req: ChatRequest):
         archive_reply = handle_archive_command(latest_user_text)
         if archive_reply is not None:
             return make_assistant_reply(archive_reply)
+
+        evo_reply = handle_evolution_command(latest_user_text)
+        if evo_reply is not None:
+            return evo_reply
+
+        repo_reply = await handle_repo_command(latest_user_text, persona=persona)
+        if repo_reply is not None:
+            return repo_reply
 
         command_reply = await handle_command_skill(latest_user_text, persona=persona)
         if command_reply is not None:
@@ -3226,6 +3457,21 @@ async def chat(req: ChatRequest):
         }
         mem_insert_idx = 1 if messages and messages[0].get("role") == "system" else 0
         messages.insert(mem_insert_idx, archive_system_msg)
+
+    # Manas: Ciel — Workspace Repository Context Injection (desktop only)
+    repo_snapshot = load_repo_context()
+    if repo_snapshot and repo_snapshot.get("tree"):
+        repo_system_msg = {
+            "role": "system",
+            "content": (
+                f"Workspace Repository Snapshot ({repo_snapshot.get('total_files', 0)} files, "
+                f"{repo_snapshot.get('total_lines', 0)} lines):\n"
+                f"{repo_snapshot['tree']}\n\n"
+                "Instructions: Reference this workspace file structure and line counts accurately when answering coding questions."
+            ),
+        }
+        repo_insert_idx = 1 if messages and messages[0].get("role") == "system" else 0
+        messages.insert(repo_insert_idx, repo_system_msg)
 
     # Predator / Stomach — Automatic Knowledge Vault Context Retrieval
     stomach_hits = retrieve_stomach_context(get_latest_user_text(messages), top_k=3)
