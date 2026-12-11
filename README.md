@@ -72,7 +72,30 @@ A lightweight 2-second `asyncio` background loop persisted in `tasks.json` that 
 - **Hands-Free Silence-Aware Capture (`POST /listen`):** Triggered automatically by Chant Annulment wake words via `sounddevice`, calibrating ambient noise, stopping after `1.25s` of silence, and transcribing via Groq Whisper with offline `vosk` fallback.
 - **Voice Resonance & Echo Lock:** Streams **Edge-TTS (`en-US-AriaNeural`)** through a Web Audio API `AnalyserNode` + stereo `ConvolverNode` reverb so the orb pulses in sync with her syllables, while locking the wake-word mic during thinking/speaking with a `1.2s` post-speech echo cooldown so she never interrupts herself.
 
-### 6. All of Creation, Appraisal, Archive & Command
+### 6. Alteration (`能力改変`) — Instant Clipboard Refactoring & Formatting
+Refactor, format, fix, or rewrite highlighted text (captured via Thought Acceleration) or your current Windows clipboard in one step—Great Sage transforms the text cleanly with zero fluff and writes the result straight back to your clipboard (plus a monospaced HUD preview card with a quick **Copy** button so you can verify before pressing `Ctrl + V`). In Web Demo mode, pass inline text after `|` (e.g., `"alter: fix grammar | im so happy today"`).
+
+- **Example Commands:**
+  - `"alter: convert to TypeScript"`
+  - `"alter fix this bug"`
+  - `"use alteration to format as clean JSON"`
+  - `"alteration: rewrite professionally"`
+
+### 7. Predator / Stomach (`捕食者`) — Persistent Knowledge Vault
+Lightweight pure-Python chunking (`800`-char overlapping chunks) and keyword-overlap retrieval vault persisted to `stomach.json` locally (or `/tmp/stomach.json` + in-memory fallback on Vercel), capped at `25` sources and `400` total chunks:
+
+| Command | Action |
+| --- | --- |
+| `"devour https://en.wikipedia.org/wiki/FastAPI"` | Fetches, chunks, and isolates webpage text into Stomach. |
+| `"devour"` *(with attached PDF / code / text file)* | Extracts, chunks, and isolates the uploaded document under its filename. |
+| `"devour Title \| pasted notes"` | Chunks and stores inline study notes, docs, or code snippets directly. |
+| `"/stomach"` | Lists all isolated sources, chunk counts, saved dates, and capacity. |
+| `"/digest <keyword>"` | Removes isolated sources matching `<keyword>`. |
+| `"/purge-stomach"` | Clears all isolated sources from Stomach. |
+
+- **Automatic Context Retrieval:** Normal chat queries automatically score stored chunks by keyword overlap + source title boost and inject up to the top 3 matching `[Stomach Source: ...]` excerpts into the LLM prompt.
+
+### 8. All of Creation, Appraisal, Archive & Command
 | Skill | Capabilities & Example Commands |
 | --- | --- |
 | **All of Creation** *(Live Web Search)* | Async `ddgs` search triggered automatically by live-info keywords (`latest`, `news`, `weather`, `today`, `price`, `score`, `2026`, etc.) or explicitly via `/search <query>`. |

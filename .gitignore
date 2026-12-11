@@ -4,3 +4,5 @@ __pycache__/
 .venv/
 memory.json
 tasks.json
+
+stomach.json
