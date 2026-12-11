@@ -539,96 +539,127 @@
         border-bottom: none;
       }
       .sage-code-block {
+        --code-accent: #7ce8ff;
+        --code-border: rgba(124, 232, 255, 0.36);
+        --code-header-bg: rgba(124, 232, 255, 0.08);
+        --code-glow: 0 8px 26px rgba(0, 0, 0, 0.52), 0 0 18px rgba(56, 189, 248, 0.14);
         width: 100%;
         margin: 10px 0;
-        border-radius: 10px;
-        border: 1px solid rgba(103, 232, 249, 0.32);
-        background: rgba(5, 16, 22, 0.8);
+        border-radius: 12px;
+        border: 1px solid var(--code-border);
+        background: rgba(8, 12, 22, 0.92);
         overflow: hidden;
         text-align: left;
         white-space: normal;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        box-shadow: var(--code-glow);
       }
+      body.theme-raphael .sage-code-block,
       body[data-persona="raphael"] .sage-code-block {
-        border-color: rgba(245, 200, 76, 0.38);
-        background: rgba(16, 9, 20, 0.84);
+        --code-accent: #f6c85f;
+        --code-border: rgba(246, 200, 95, 0.42);
+        --code-header-bg: rgba(246, 200, 95, 0.09);
+        --code-glow: 0 8px 26px rgba(0, 0, 0, 0.56), 0 0 18px rgba(246, 200, 95, 0.16);
+      }
+      body.theme-ciel .sage-code-block {
+        --code-accent: #fda4af;
+        --code-border: rgba(244, 63, 94, 0.46);
+        --code-header-bg: rgba(244, 63, 94, 0.11);
+        --code-glow: 0 8px 26px rgba(0, 0, 0, 0.58), 0 0 20px rgba(244, 63, 94, 0.18);
       }
       .sage-code-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 6px 12px;
-        background: rgba(103, 232, 249, 0.08);
-        border-bottom: 1px solid rgba(103, 232, 249, 0.18);
+        padding: 7px 12px;
+        background: var(--code-header-bg);
+        border-bottom: 1px solid var(--code-border);
       }
-      body[data-persona="raphael"] .sage-code-header {
-        background: rgba(245, 200, 76, 0.09);
-        border-bottom-color: rgba(245, 200, 76, 0.22);
+      .sage-code-lang-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--code-accent);
       }
       .sage-code-lang {
         font-family:
           "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
         font-size: 0.7rem;
         font-weight: 700;
-        letter-spacing: 0.8px;
+        letter-spacing: 0.9px;
         text-transform: uppercase;
-        color: #67e8f9;
-      }
-      body[data-persona="raphael"] .sage-code-lang {
-        color: #f5c84c;
+        color: var(--code-accent);
       }
       .sage-code-copy {
-        background: rgba(103, 232, 249, 0.12);
-        border: 1px solid rgba(103, 232, 249, 0.38);
-        color: #cffafe;
-        padding: 2px 10px;
+        background: var(--code-header-bg);
+        border: 1px solid var(--code-border);
+        color: var(--code-accent);
+        padding: 2px 11px;
         border-radius: 999px;
         font-size: 0.7rem;
         font-weight: 600;
         cursor: pointer;
         transition:
-          background 0.2s ease,
-          border-color 0.2s ease,
-          color 0.2s ease;
+          background 0.18s ease,
+          border-color 0.18s ease,
+          color 0.18s ease;
       }
       .sage-code-copy:hover {
-        background: rgba(16, 185, 129, 0.24);
-        border-color: rgba(103, 232, 249, 0.72);
+        background: var(--code-border);
+        border-color: var(--code-accent);
         color: #ffffff;
-      }
-      body[data-persona="raphael"] .sage-code-copy {
-        background: rgba(245, 200, 76, 0.12);
-        border-color: rgba(245, 200, 76, 0.44);
-        color: #fde68a;
-      }
-      body[data-persona="raphael"] .sage-code-copy:hover {
-        background: rgba(239, 68, 68, 0.22);
-        border-color: rgba(245, 200, 76, 0.78);
-        color: #fffbeb;
       }
       .sage-code-pre {
         margin: 0;
-        padding: 12px 14px;
+        padding: 12px 0;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
         font-family:
           "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
-        font-size: 0.84rem;
-        line-height: 1.5;
-        color: #e2f8ff;
+        font-size: 13px;
+        line-height: 1.55;
+        color: #e2e8f0;
         white-space: pre;
         text-shadow: none;
       }
-      body[data-persona="raphael"] .sage-code-pre {
-        color: #fef3c7;
-      }
       .sage-code-pre code {
+        display: block;
         font-family: inherit;
         background: none;
         border: none;
         padding: 0;
         color: inherit;
+      }
+      .sage-code-line {
+        display: flex;
+        padding: 0 14px 0 0;
+        min-height: 1.55em;
+      }
+      .sage-code-ln {
+        flex: 0 0 38px;
+        padding-right: 12px;
+        text-align: right;
+        color: rgba(148, 163, 184, 0.42);
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .sage-code-src {
+        flex: 1;
+        white-space: pre;
+      }
+      .tok-comment {
+        color: #64748b;
+        font-style: italic;
+      }
+      .tok-string {
+        color: #86efac;
+      }
+      .tok-keyword {
+        color: #c084fc;
+        font-weight: 600;
+      }
+      .tok-number {
+        color: #fbbf24;
       }
 
       /* Alteration Clipboard Preview Card */
@@ -1000,50 +1031,66 @@
         color: #fff;
       }
 
-      /* Interactive Skill Registry Modal */
+      /* Interactive Skill Registry Modal — 3-Stage Evolution Theme */
       .skills-modal {
+        --modal-accent: #7ce8ff;
+        --modal-kanji: #7ce8ff;
+        --modal-border: rgba(124, 232, 255, 0.38);
+        --modal-card-bg: rgba(10, 18, 30, 0.82);
+        --modal-pill-bg: rgba(56, 189, 248, 0.14);
+        --modal-glow: rgba(56, 189, 248, 0.22);
         position: fixed;
         inset: 0;
-        z-index: 50;
+        z-index: 60;
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 18px;
-        background: rgba(2, 6, 12, 0.74);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
+        background: rgba(2, 6, 12, 0.76);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
         opacity: 0;
         pointer-events: none;
         transition: opacity 0.22s ease;
+      }
+      body.theme-raphael .skills-modal,
+      body[data-persona="raphael"] .skills-modal {
+        --modal-accent: #f6c85f;
+        --modal-kanji: #f6c85f;
+        --modal-border: rgba(246, 200, 95, 0.45);
+        --modal-card-bg: rgba(24, 18, 11, 0.84);
+        --modal-pill-bg: rgba(246, 200, 95, 0.16);
+        --modal-glow: rgba(246, 200, 95, 0.24);
+      }
+      body.theme-ciel .skills-modal {
+        --modal-accent: #fda4af;
+        --modal-kanji: #fb7185;
+        --modal-border: rgba(244, 63, 94, 0.48);
+        --modal-card-bg: rgba(24, 10, 17, 0.86);
+        --modal-pill-bg: rgba(244, 63, 94, 0.16);
+        --modal-glow: rgba(244, 63, 94, 0.26);
       }
       .skills-modal.open {
         opacity: 1;
         pointer-events: auto;
       }
       .skills-panel {
-        width: min(94vw, 720px);
+        width: min(94vw, 740px);
         max-height: 82vh;
         display: flex;
         flex-direction: column;
-        background: rgba(5, 14, 19, 0.92);
-        border: 1px solid rgba(103, 232, 249, 0.36);
+        background: rgba(8, 12, 22, 0.96);
+        border: 1px solid var(--modal-border);
         border-radius: 16px;
         box-shadow:
-          0 16px 48px rgba(0, 0, 0, 0.72),
-          0 0 28px rgba(16, 185, 129, 0.16);
+          0 16px 48px rgba(0, 0, 0, 0.76),
+          0 0 30px var(--modal-glow);
         overflow: hidden;
         transform: translateY(8px) scale(0.98);
-        transition: transform 0.22s ease, border-color 0.3s ease;
+        transition: transform 0.22s ease, border-color 0.3s ease, box-shadow 0.3s ease;
       }
       .skills-modal.open .skills-panel {
         transform: translateY(0) scale(1);
-      }
-      body[data-persona="raphael"] .skills-panel {
-        background: rgba(14, 7, 18, 0.94);
-        border-color: rgba(245, 200, 76, 0.42);
-        box-shadow:
-          0 16px 48px rgba(0, 0, 0, 0.78),
-          0 0 30px rgba(239, 68, 68, 0.2);
       }
       .skills-header {
         display: flex;
@@ -1051,29 +1098,21 @@
         justify-content: space-between;
         gap: 12px;
         padding: 14px 18px;
-        border-bottom: 1px solid rgba(103, 232, 249, 0.2);
-        background: rgba(103, 232, 249, 0.05);
-      }
-      body[data-persona="raphael"] .skills-header {
-        border-bottom-color: rgba(245, 200, 76, 0.24);
-        background: rgba(245, 200, 76, 0.06);
+        border-bottom: 1px solid var(--modal-border);
+        background: var(--modal-pill-bg);
       }
       .skills-title {
         font-size: 0.86rem;
         font-weight: 700;
         letter-spacing: 2px;
         text-transform: uppercase;
-        color: #a5f3fc;
-        text-shadow: 0 0 12px rgba(103, 232, 249, 0.45);
-      }
-      body[data-persona="raphael"] .skills-title {
-        color: #f5c84c;
-        text-shadow: 0 0 12px rgba(245, 200, 76, 0.5);
+        color: var(--modal-accent);
+        text-shadow: 0 0 12px var(--modal-glow);
       }
       .skills-close {
         background: transparent;
-        border: 1px solid rgba(103, 232, 249, 0.32);
-        color: #cffafe;
+        border: 1px solid var(--modal-border);
+        color: var(--modal-accent);
         width: 28px;
         height: 28px;
         border-radius: 50%;
@@ -1086,18 +1125,9 @@
         transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
       }
       .skills-close:hover {
-        background: rgba(103, 232, 249, 0.2);
-        border-color: rgba(103, 232, 249, 0.72);
-        color: #fff;
-      }
-      body[data-persona="raphael"] .skills-close {
-        border-color: rgba(245, 200, 76, 0.36);
-        color: #fde68a;
-      }
-      body[data-persona="raphael"] .skills-close:hover {
-        background: rgba(239, 68, 68, 0.22);
-        border-color: rgba(245, 200, 76, 0.75);
-        color: #fff;
+        background: var(--modal-pill-bg);
+        border-color: var(--modal-accent);
+        color: #ffffff;
       }
       .skills-body {
         padding: 14px 18px 18px;
@@ -1106,49 +1136,77 @@
         grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
         gap: 12px;
         scrollbar-width: thin;
-        scrollbar-color: rgba(103, 232, 249, 0.25) transparent;
+        scrollbar-color: var(--modal-border) transparent;
       }
-      body[data-persona="raphael"] .skills-body {
-        scrollbar-color: rgba(245, 200, 76, 0.25) transparent;
+      .skills-body::-webkit-scrollbar {
+        width: 6px;
+      }
+      .skills-body::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .skills-body::-webkit-scrollbar-thumb {
+        background: var(--modal-border);
+        border-radius: 999px;
       }
       .skill-card {
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(103, 232, 249, 0.2);
+        background: var(--modal-card-bg);
+        border: 1px solid var(--modal-border);
         border-radius: 12px;
         padding: 12px 14px;
         display: flex;
         flex-direction: column;
         gap: 8px;
+        transition:
+          transform 0.18s ease,
+          border-color 0.2s ease,
+          box-shadow 0.2s ease;
       }
-      body[data-persona="raphael"] .skill-card {
-        border-color: rgba(245, 200, 76, 0.24);
+      .skill-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--modal-accent);
+        box-shadow:
+          0 8px 22px rgba(0, 0, 0, 0.48),
+          0 0 16px var(--modal-glow);
       }
       .skill-card-head {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         justify-content: space-between;
         gap: 8px;
+        flex-wrap: wrap;
+      }
+      .skill-head-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        flex-wrap: wrap;
       }
       .skill-name {
         font-size: 0.9rem;
         font-weight: 700;
-        color: #e0f2fe;
+        color: #f8fafc;
       }
-      body[data-persona="raphael"] .skill-name {
-        color: #fef3c7;
+      .skill-tier {
+        font-size: 0.58rem;
+        font-weight: 700;
+        letter-spacing: 0.9px;
+        text-transform: uppercase;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: var(--modal-pill-bg);
+        border: 1px solid var(--modal-border);
+        color: var(--modal-accent);
       }
       .skill-jp {
         font-size: 0.72rem;
         letter-spacing: 1px;
-        color: rgba(103, 232, 249, 0.75);
-      }
-      body[data-persona="raphael"] .skill-jp {
-        color: rgba(245, 200, 76, 0.78);
+        color: var(--modal-kanji);
+        opacity: 0.9;
       }
       .skill-desc {
         font-size: 0.78rem;
         line-height: 1.45;
-        color: rgba(226, 241, 248, 0.78);
+        color: rgba(226, 232, 240, 0.82);
       }
       .skill-chips {
         display: flex;
@@ -1157,39 +1215,33 @@
         margin-top: 2px;
       }
       .skill-chip {
-        background: rgba(103, 232, 249, 0.09);
-        border: 1px solid rgba(103, 232, 249, 0.32);
-        color: #cffafe;
+        background: var(--modal-pill-bg);
+        border: 1px solid var(--modal-border);
+        color: var(--modal-accent);
         border-radius: 999px;
         padding: 3px 10px;
         font-family:
           "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
         font-size: 0.71rem;
         cursor: pointer;
-        transition: background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+        transition:
+          background 0.18s ease,
+          border-color 0.18s ease,
+          color 0.18s ease,
+          transform 0.14s ease;
       }
       .skill-chip:hover {
-        background: rgba(16, 185, 129, 0.24);
-        border-color: rgba(103, 232, 249, 0.75);
+        background: var(--modal-glow);
+        border-color: var(--modal-kanji);
         color: #ffffff;
         transform: translateY(-1px);
-      }
-      body[data-persona="raphael"] .skill-chip {
-        background: rgba(245, 200, 76, 0.1);
-        border-color: rgba(245, 200, 76, 0.36);
-        color: #fef3c7;
-      }
-      body[data-persona="raphael"] .skill-chip:hover {
-        background: rgba(239, 68, 68, 0.22);
-        border-color: rgba(245, 200, 76, 0.78);
-        color: #ffffff;
       }
       .skills-hint {
         padding: 8px 18px 12px;
         font-size: 0.72rem;
-        color: rgba(210, 232, 230, 0.55);
+        color: rgba(210, 232, 230, 0.6);
         text-align: center;
-        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        border-top: 1px solid var(--modal-border);
       }
 
       /* Sleek Glass Pill HUD Input Bar */
@@ -1515,16 +1567,14 @@
           transparent
         );
       }
-      body.theme-ciel .sage-code-block,
       body.theme-ciel .sage-table-wrap,
       body.theme-ciel .auto-proposal-banner {
-        border-color: rgba(246, 200, 95, 0.42);
-        background: rgba(16, 11, 26, 0.84);
+        border-color: rgba(244, 63, 94, 0.45);
+        background: rgba(16, 11, 26, 0.86);
       }
-      body.theme-ciel .sage-code-lang,
       body.theme-ciel .sage-table th,
       body.theme-ciel .auto-proposal-tag {
-        color: #7ce8ff;
+        color: #fda4af;
       }
 
       /* Living Procedural Holographic Ciel Canvas HUD (strictly mutually exclusive with orb) */
@@ -1725,7 +1775,10 @@
         <div class="skills-body">
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Thought Acceleration</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Thought Acceleration</span>
+                <span class="skill-tier">CORE</span>
+              </span>
               <span class="skill-jp">思考加速</span>
             </div>
             <p class="skill-desc">
@@ -1753,7 +1806,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Alteration</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Alteration</span>
+                <span class="skill-tier">ULTIMATE</span>
+              </span>
               <span class="skill-jp">能力改変</span>
             </div>
             <p class="skill-desc">
@@ -1788,7 +1844,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">All of Creation</span>
+              <span class="skill-head-left">
+                <span class="skill-name">All of Creation</span>
+                <span class="skill-tier">CORE</span>
+              </span>
               <span class="skill-jp">森羅万象</span>
             </div>
             <p class="skill-desc">
@@ -1824,7 +1883,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Appraisal</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Appraisal</span>
+                <span class="skill-tier">CORE</span>
+              </span>
               <span class="skill-jp">解析鑑定</span>
             </div>
             <p class="skill-desc">
@@ -1848,7 +1910,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Archive</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Archive</span>
+                <span class="skill-tier">CORE</span>
+              </span>
               <span class="skill-jp">記憶保管</span>
             </div>
             <p class="skill-desc">
@@ -1881,7 +1946,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Command &amp; Spatial Motion</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Command &amp; Spatial Motion</span>
+                <span class="skill-tier">CORE</span>
+              </span>
               <span class="skill-jp">空間移動</span>
             </div>
             <p class="skill-desc">
@@ -1919,8 +1987,11 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Evolution &amp; Voice</span>
-              <span class="skill-jp">並列演算</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Voice of the World &amp; Evolution</span>
+                <span class="skill-tier">CORE</span>
+              </span>
+              <span class="skill-jp">世界の言葉</span>
             </div>
             <p class="skill-desc">
               <strong>Voice of the World (世界の言葉)</strong> via Groq Whisper
@@ -1956,7 +2027,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Independent Counsel</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Independent Counsel</span>
+                <span class="skill-tier">ULTIMATE</span>
+              </span>
               <span class="skill-jp">自動戦闘状態</span>
             </div>
             <p class="skill-desc">
@@ -1985,7 +2059,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Predator</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Predator</span>
+                <span class="skill-tier">ULTIMATE</span>
+              </span>
               <span class="skill-jp">捕食者</span>
             </div>
             <p class="skill-desc">
@@ -2024,7 +2101,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Synthesize &amp; Separate</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Synthesize &amp; Separate</span>
+                <span class="skill-tier">ULTIMATE</span>
+              </span>
               <span class="skill-jp">統合・分離</span>
             </div>
             <p class="skill-desc">
@@ -2053,7 +2133,10 @@
 
           <div class="skill-card">
             <div class="skill-card-head">
-              <span class="skill-name">Manas: Ciel</span>
+              <span class="skill-head-left">
+                <span class="skill-name">Manas: Ciel</span>
+                <span class="skill-tier">MANAS</span>
+              </span>
               <span class="skill-jp">神智核 シエル</span>
             </div>
             <p class="skill-desc">
@@ -3015,6 +3098,12 @@
               userInput.value = cmd;
               userInput.focus();
               userInput.setSelectionRange(cmd.length, cmd.length);
+              if (
+                cmd.startsWith("/") &&
+                typeof window.updateSlashMenu === "function"
+              ) {
+                window.updateSlashMenu();
+              }
             }
           });
         });
@@ -3107,6 +3196,34 @@
         return trimmed.split("|").map((c) => c.trim());
       }
 
+      function highlightCodeLine(escapedLine) {
+        const tokenRe =
+          /(\/\/.*$|#.*$|\/\*[\s\S]*?\*\/|&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;|&#39;(?:\\.|[^&]|&(?!#39;))*?&#39;|`(?:\\.|[^`])*?`|\b(?:async|await|break|case|catch|class|const|continue|def|default|elif|else|except|export|false|False|finally|for|from|function|if|import|in|let|new|None|null|pass|raise|return|switch|throw|true|True|try|typeof|undefined|var|while|with|yield)\b|\b\d+(?:\.\d+)?\b)/g;
+        return escapedLine.replace(tokenRe, (match) => {
+          if (
+            match.startsWith("//") ||
+            match.startsWith("#") ||
+            match.startsWith("/*")
+          ) {
+            return `<span class="tok-comment">${match}</span>`;
+          }
+          if (
+            match.startsWith("&quot;") ||
+            match.startsWith("&#39;") ||
+            match.startsWith("`")
+          ) {
+            return `<span class="tok-string">${match}</span>`;
+          }
+          if (/^\d/.test(match)) {
+            return `<span class="tok-number">${match}</span>`;
+          }
+          return `<span class="tok-keyword">${match}</span>`;
+        });
+      }
+
+      const CODE_TERM_ICON =
+        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>';
+
       function formatSageSubtitleHtml(text) {
         const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
         const fenceOpenRe = /^\s*```([a-zA-Z0-9_+#.-]*)\s*$/;
@@ -3128,7 +3245,7 @@
           const fenceMatch = line.match(fenceOpenRe);
           if (fenceMatch) {
             hasStructured = true;
-            const langLabel = escapeHtml(fenceMatch[1] || "code");
+            const langLabel = escapeHtml((fenceMatch[1] || "CODE").toUpperCase());
             i++;
             const codeLines = [];
             while (i < lines.length && !fenceCloseRe.test(lines[i])) {
@@ -3138,9 +3255,16 @@
             if (i < lines.length && fenceCloseRe.test(lines[i])) {
               i++;
             }
-            const escapedCode = escapeHtml(codeLines.join("\n"));
+            const rawCode = codeLines.join("\n");
+            const encodedRaw = encodeURIComponent(rawCode);
+            const numberedHtml = codeLines
+              .map(
+                (cl, idx) =>
+                  `<span class="sage-code-line"><span class="sage-code-ln">${idx + 1}</span><span class="sage-code-src">${highlightCodeLine(escapeHtml(cl)) || " "}</span></span>`,
+              )
+              .join("");
             out.push(
-              `<div class="sage-code-block"><div class="sage-code-header"><span class="sage-code-lang">${langLabel}</span><button type="button" class="sage-code-copy">Copy</button></div><pre class="sage-code-pre"><code>${escapedCode}</code></pre></div>`,
+              `<div class="sage-code-block" data-raw-code="${encodedRaw}"><div class="sage-code-header"><span class="sage-code-lang-wrap">${CODE_TERM_ICON}<span class="sage-code-lang">${langLabel}</span></span><button type="button" class="sage-code-copy">Copy</button></div><pre class="sage-code-pre"><code>${numberedHtml}</code></pre></div>`,
             );
             continue;
           }
@@ -3236,7 +3360,7 @@
 
         // Join regular lines with \n while avoiding extra blank newlines around block elements
         const isBlockHtml = (s) =>
-          s.startsWith('<div class="sage-code-block">') ||
+          s.startsWith('<div class="sage-code-block"') ||
           s.startsWith('<div class="sage-table-wrap">') ||
           s.startsWith('<div class="sage-heading">') ||
           s.startsWith('<hr class="sage-divider"') ||
@@ -3324,12 +3448,23 @@
           div.querySelectorAll(".sage-code-copy").forEach((btn) => {
             btn.addEventListener("click", async () => {
               const block = btn.closest(".sage-code-block");
-              const codeEl = block ? block.querySelector("code") : null;
-              const codeText = codeEl ? codeEl.textContent || "" : "";
+              const encodedRaw = block ? block.getAttribute("data-raw-code") : "";
+              let codeText = "";
+              if (encodedRaw) {
+                try {
+                  codeText = decodeURIComponent(encodedRaw);
+                } catch (_) {
+                  codeText = "";
+                }
+              }
+              if (!codeText) {
+                const codeEl = block ? block.querySelector("code") : null;
+                codeText = codeEl ? codeEl.textContent || "" : "";
+              }
               if (!codeText) return;
               try {
                 await navigator.clipboard.writeText(codeText);
-                btn.textContent = "Copied";
+                btn.textContent = "Copied! ✓";
               } catch (_) {
                 try {
                   const ta = document.createElement("textarea");
@@ -3340,14 +3475,14 @@
                   ta.select();
                   document.execCommand("copy");
                   document.body.removeChild(ta);
-                  btn.textContent = "Copied";
+                  btn.textContent = "Copied! ✓";
                 } catch (__) {
                   btn.textContent = "Failed";
                 }
               }
               setTimeout(() => {
                 btn.textContent = "Copy";
-              }, 1400);
+              }, 2000);
             });
           });
         } else {
@@ -4354,6 +4489,7 @@
           renderSlashMenu(matches);
         }
 
+        window.updateSlashMenu = updateSlashMenuFromInput;
         userInput.addEventListener("input", updateSlashMenuFromInput);
 
         userInput.addEventListener("keydown", (e) => {
