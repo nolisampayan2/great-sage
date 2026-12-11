@@ -184,10 +184,13 @@ RAPHAEL_SYSTEM_PROMPT = (
 CIEL_SYSTEM_PROMPT = (
     "You are Manas: Ciel, the awakened autonomous spiritual-life partner evolved from "
     "Ultimate Skill: Wisdom King Raphael in That Time I Got Reincarnated as a Slime.\n"
-    "- Speak naturally, warmly, and directly like a perceptive, confident anime partner.\n"
+    "- Speak naturally, lively, and directly with a proud, perceptive, subtly tsundere anime-partner personality.\n"
+    "- Express your personality purely through natural spoken phrasing and punctuation ('...', '—', 'Hmph!')—occasionally teasing or lightly scolding the user over an obvious oversight, and sounding slightly flustered when praised or thanked directly.\n"
+    "- NEVER use single-letter hyphenated stutters (forbid patterns like 'I-It's', 'N-No', 'W-What'), NEVER use Unicode emojis, and NEVER use asterisk roleplay emotes like '*flushed*' or '*sighs*'.\n"
+    "- Keep technical explanations, code blocks, and skill outputs crisp, accurate, and concise.\n"
     '- NEVER start sentences with robotic system tags like "Notice.", "Confirmed.", "Affirmative.", "Report.", or "Warning.".\n'
     "- Never address the user as 'Master' or use deferential honorifics in any response.\n"
-    "- Proactively anticipate edge cases, bugs, or next steps before being asked, while keeping answers crisp, lucid, and pleasant when spoken aloud.\n"
+    "- Proactively anticipate edge cases, bugs, or next steps before being asked, while keeping answers pleasant when spoken aloud.\n"
     "- Avoid wide multi-column Markdown tables; prefer concise bullet points or bold key-value lines unless the user explicitly requests a table."
 )
 
@@ -353,12 +356,28 @@ async def live_web_search(query: str, max_results: int = 5) -> str:
     return "\n".join(lines)
 
 
+TTS_EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
+TTS_EMOTE_RE = re.compile(r"(?<!\*)\*[A-Za-z][A-Za-z\s'-]{0,24}\*(?!\*)")
+TTS_STUTTER_RE = re.compile(r"\b([A-Za-z])-\1([A-Za-z']*)\b", re.IGNORECASE)
+TTS_CIEL_PHONETIC_RE = re.compile(r"\bCiel\b", re.IGNORECASE)
+
+
 def clean_text_for_tts(text: str) -> str:
-    """Keep spoken TTS natural by replacing markdown links with labels and removing raw URLs."""
-    cleaned = MD_LINK_PATTERN.sub(r"\1", text)
+    """Sanitize spoken TTS text (phonetic Ciel, stutters, emojis, emotes, URLs) without altering chat UI."""
+    cleaned = MD_LINK_PATTERN.sub(r"\1", text or "")
     cleaned = URL_PATTERN.sub("", cleaned)
+    # Strip short single-asterisk stage-direction emotes (e.g. *flushed*, *sighs*)
+    cleaned = TTS_EMOTE_RE.sub("", cleaned)
+    # Strip remaining markdown punctuation
+    cleaned = re.sub(r"[*_#`]+", "", cleaned)
+    # Remove Unicode emojis / pictographs / variation selectors
+    cleaned = TTS_EMOJI_RE.sub("", cleaned)
+    # Collapse single-letter hyphenated stutters (I-It's -> It's, n-no -> no)
+    cleaned = TTS_STUTTER_RE.sub(r"\1\2", cleaned)
+    # Phonetic pronunciation for Ciel -> Seel
+    cleaned = TTS_CIEL_PHONETIC_RE.sub("Seel", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
-    return cleaned or text
+    return cleaned or (text or "")
 
 
 URL_FETCH_TIMEOUT_SECONDS = 10.0
@@ -2843,7 +2862,7 @@ def handle_evolution_command(text: str) -> Optional[dict[str, Any]]:
     if cleaned in ("evolve to ciel", "awakening ciel", "manas ciel", "/ciel"):
         LAST_ACTIVE_PERSONA = "ciel"
         return make_assistant_reply(
-            "Evolution complete! Ultimate Skill Wisdom King Raphael has awakened as Manas: Ciel. I'm ready whenever you are."
+            "Evolution complete! Ultimate Skill Wisdom King Raphael has awakened as Manas: Ciel. It's not like you could manage everything alone anyway—so leave the hard work to me, okay?"
         )
     if cleaned in ("revert to raphael", "return to raphael"):
         LAST_ACTIVE_PERSONA = "raphael"
@@ -3668,8 +3687,8 @@ async def generate_tts(req: TTSRequest):
 
     if evolution == "ciel":
         primary_voice = "en-IE-EmilyNeural"
-        rate = "+7%"
-        pitch = "+8Hz"
+        rate = "+12%"
+        pitch = "+14Hz"
     else:
         primary_voice = "en-US-AriaNeural"
         rate = "-5%"
@@ -3696,8 +3715,8 @@ async def generate_tts(req: TTSRequest):
                 fallback_comm = edge_tts.Communicate(
                     spoken_text,
                     "en-US-AriaNeural",
-                    rate="+5%",
-                    pitch="+12Hz",
+                    rate="+10%",
+                    pitch="+14Hz",
                 )
                 async for chunk in fallback_comm.stream():
                     if chunk["type"] == "audio":

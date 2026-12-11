@@ -2598,7 +2598,7 @@
         isEvolving = false;
 
         const cielLine =
-          "Evolution complete! Ultimate Skill Wisdom King Raphael has awakened as Manas: Ciel. I'm ready whenever you are.";
+          "Evolution complete! Ultimate Skill Wisdom King Raphael has awakened as Manas: Ciel. It's not like you could manage everything alone anyway—so leave the hard work to me, okay?";
         document.body.classList.add("chat-active");
         messages.push({ role: "assistant", content: cielLine });
         appendMessage("ai", cielLine);
@@ -3388,11 +3388,23 @@
         return { html, hasStructured };
       }
 
+      function cleanTextForSpeech(text) {
+        let cleaned = String(text || "");
+        // Strip short single-asterisk roleplay emotes like *flushed*, *sighs*
+        cleaned = cleaned.replace(/(?<!\*)\*[A-Za-z][A-Za-z\s'-]{0,24}\*(?!\*)/g, "");
+        // Strip remaining markdown symbols
+        cleaned = cleaned.replace(/[*_#`]+/g, "");
+        // Strip Unicode emojis, pictographs, and variation selectors
+        cleaned = cleaned.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "");
+        // Collapse single-letter hyphenated stutters (I-It's -> It's, n-no -> no)
+        cleaned = cleaned.replace(/\b([A-Za-z])-\1([A-Za-z']*)\b/gi, "$1$2");
+        // Phonetic pronunciation for Ciel -> Seel
+        cleaned = cleaned.replace(/\bCiel\b/gi, "Seel");
+        return cleaned.replace(/[ \t]{2,}/g, " ").trim();
+      }
+
       function stripMarkdownForTTS(text) {
-        return text
-          .replace(/[*_#`]+/g, "")
-          .replace(/[ \t]{2,}/g, " ")
-          .trim();
+        return cleanTextForSpeech(text);
       }
 
       function appendClipboardPreview(previewText, fullText) {
@@ -3564,8 +3576,13 @@
           }
           const evolution = getActiveEvolution();
           const chosenVoice = pickFallbackVoiceForEvolution(evolution);
+          const speechText = cleanTextForSpeech(text);
+          if (!speechText) {
+            resolve();
+            return;
+          }
           window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
+          const utter = new SpeechSynthesisUtterance(speechText);
           if (chosenVoice) {
             utter.voice = chosenVoice;
             utter.lang = chosenVoice.lang;
@@ -3575,8 +3592,8 @@
               chosenVoice &&
               (chosenVoice.name.toLowerCase().includes("emily") ||
                 /^en-ie\b/i.test(chosenVoice.lang));
-            utter.pitch = isEmilyOrIE ? 1.1 : 1.18;
-            utter.rate = 1.06;
+            utter.pitch = isEmilyOrIE ? 1.15 : 1.22;
+            utter.rate = 1.09;
           } else {
             utter.pitch = 0.92;
             utter.rate = 0.96;
@@ -3615,7 +3632,7 @@
       }
 
       async function speak(text) {
-        const cleanText = stripMarkdownForTTS(text || "");
+        const cleanText = cleanTextForSpeech(text || "");
         if (!voiceEnabled || !cleanText) return;
 
         stopCurrentSpeech();
