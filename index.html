@@ -516,6 +516,98 @@
       .sage-table tbody tr:last-child td {
         border-bottom: none;
       }
+      .sage-code-block {
+        width: 100%;
+        margin: 10px 0;
+        border-radius: 10px;
+        border: 1px solid rgba(103, 232, 249, 0.32);
+        background: rgba(5, 16, 22, 0.8);
+        overflow: hidden;
+        text-align: left;
+        white-space: normal;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
+      body[data-persona="raphael"] .sage-code-block {
+        border-color: rgba(245, 200, 76, 0.38);
+        background: rgba(16, 9, 20, 0.84);
+      }
+      .sage-code-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 12px;
+        background: rgba(103, 232, 249, 0.08);
+        border-bottom: 1px solid rgba(103, 232, 249, 0.18);
+      }
+      body[data-persona="raphael"] .sage-code-header {
+        background: rgba(245, 200, 76, 0.09);
+        border-bottom-color: rgba(245, 200, 76, 0.22);
+      }
+      .sage-code-lang {
+        font-family:
+          "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        color: #67e8f9;
+      }
+      body[data-persona="raphael"] .sage-code-lang {
+        color: #f5c84c;
+      }
+      .sage-code-copy {
+        background: rgba(103, 232, 249, 0.12);
+        border: 1px solid rgba(103, 232, 249, 0.38);
+        color: #cffafe;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background 0.2s ease,
+          border-color 0.2s ease,
+          color 0.2s ease;
+      }
+      .sage-code-copy:hover {
+        background: rgba(16, 185, 129, 0.24);
+        border-color: rgba(103, 232, 249, 0.72);
+        color: #ffffff;
+      }
+      body[data-persona="raphael"] .sage-code-copy {
+        background: rgba(245, 200, 76, 0.12);
+        border-color: rgba(245, 200, 76, 0.44);
+        color: #fde68a;
+      }
+      body[data-persona="raphael"] .sage-code-copy:hover {
+        background: rgba(239, 68, 68, 0.22);
+        border-color: rgba(245, 200, 76, 0.78);
+        color: #fffbeb;
+      }
+      .sage-code-pre {
+        margin: 0;
+        padding: 12px 14px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        font-family:
+          "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+        font-size: 0.84rem;
+        line-height: 1.5;
+        color: #e2f8ff;
+        white-space: pre;
+        text-shadow: none;
+      }
+      body[data-persona="raphael"] .sage-code-pre {
+        color: #fef3c7;
+      }
+      .sage-code-pre code {
+        font-family: inherit;
+        background: none;
+        border: none;
+        padding: 0;
+        color: inherit;
+      }
 
       /* Alteration Clipboard Preview Card */
       .clipboard-preview-card {
@@ -625,6 +717,115 @@
         border: 1px solid rgba(255, 214, 102, 0.35);
         border-radius: 999px;
         background: rgba(6, 12, 22, 0.75);
+      }
+
+      /* Independent Counsel / Auto-Battle Proposal Banner */
+      .auto-proposal-banner {
+        position: relative;
+        z-index: 6;
+        flex-shrink: 0;
+        max-width: 680px;
+        width: 100%;
+        margin-bottom: 8px;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: rgba(6, 20, 28, 0.84);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(103, 232, 249, 0.48);
+        box-shadow:
+          0 8px 24px rgba(0, 0, 0, 0.45),
+          0 0 18px rgba(16, 185, 129, 0.2);
+        color: #ecfeff;
+        animation: subtitleFadeIn 0.25s ease-out;
+      }
+      .auto-proposal-banner[hidden] {
+        display: none;
+      }
+      body[data-persona="raphael"] .auto-proposal-banner {
+        background: rgba(20, 10, 24, 0.88);
+        border-color: rgba(245, 200, 76, 0.56);
+        box-shadow:
+          0 8px 24px rgba(0, 0, 0, 0.5),
+          0 0 20px rgba(245, 200, 76, 0.22);
+        color: #fff8e1;
+      }
+      .auto-proposal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 5px;
+      }
+      .auto-proposal-tag {
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: #67e8f9;
+        text-shadow: 0 0 10px rgba(103, 232, 249, 0.4);
+      }
+      body[data-persona="raphael"] .auto-proposal-tag {
+        color: #f5c84c;
+        text-shadow: 0 0 10px rgba(245, 200, 76, 0.45);
+      }
+      .auto-proposal-text {
+        font-size: 0.86rem;
+        line-height: 1.45;
+        margin-bottom: 8px;
+        color: rgba(240, 253, 255, 0.94);
+      }
+      body[data-persona="raphael"] .auto-proposal-text {
+        color: rgba(255, 247, 224, 0.95);
+      }
+      .auto-proposal-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .auto-proposal-btn {
+        background: rgba(103, 232, 249, 0.14);
+        border: 1px solid rgba(103, 232, 249, 0.48);
+        color: #cffafe;
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 600;
+        letter-spacing: 0.4px;
+        cursor: pointer;
+        transition:
+          background 0.2s ease,
+          border-color 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+      .auto-proposal-btn:hover {
+        background: rgba(16, 185, 129, 0.28);
+        border-color: rgba(103, 232, 249, 0.8);
+        color: #ffffff;
+        box-shadow: 0 0 12px rgba(103, 232, 249, 0.28);
+      }
+      .auto-proposal-btn.secondary {
+        background: transparent;
+        border-color: rgba(148, 163, 184, 0.35);
+        color: rgba(203, 213, 225, 0.85);
+      }
+      .auto-proposal-btn.secondary:hover {
+        background: rgba(148, 163, 184, 0.16);
+        border-color: rgba(203, 213, 225, 0.6);
+        color: #ffffff;
+        box-shadow: none;
+      }
+      body[data-persona="raphael"] .auto-proposal-btn:not(.secondary) {
+        background: rgba(245, 200, 76, 0.15);
+        border-color: rgba(245, 200, 76, 0.54);
+        color: #fde68a;
+      }
+      body[data-persona="raphael"] .auto-proposal-btn:not(.secondary):hover {
+        background: rgba(239, 68, 68, 0.24);
+        border-color: rgba(245, 200, 76, 0.85);
+        color: #fffbeb;
+        box-shadow: 0 0 12px rgba(245, 200, 76, 0.3);
       }
 
       /* Thought Acceleration Captured Context Pill */
@@ -1477,6 +1678,35 @@
               </button>
             </div>
           </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-name">Independent Counsel</span>
+              <span class="skill-jp">自動戦闘状態</span>
+            </div>
+            <p class="skill-desc">
+              Autonomous desktop background watcher that alerts you on unplugged
+              battery thresholds (50% &amp; 25%) with spoken warnings and
+              detects copied crash tracebacks to offer one-click analysis and
+              patching.
+            </p>
+            <div class="skill-chips">
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="/auto-mode on"
+              >
+                /auto-mode on
+              </button>
+              <button
+                type="button"
+                class="skill-chip"
+                data-cmd="/auto-mode off"
+              >
+                /auto-mode off
+              </button>
+            </div>
+          </div>
         </div>
         <div class="skills-hint">
           Click any command badge to populate the input bar · Press Esc to close
@@ -1544,6 +1774,7 @@
 
     <div class="chat-box" id="chatBox"></div>
 
+    <div class="auto-proposal-banner" id="autoProposalBanner" hidden></div>
     <div class="context-preview" id="contextPreview" hidden></div>
     <div class="attachment-preview" id="attachmentPreview" hidden></div>
 
@@ -1614,6 +1845,7 @@
       const CONTEXT_ENDPOINT = "http://127.0.0.1:8000/context";
       const CONTEXT_CLEAR_ENDPOINT = "http://127.0.0.1:8000/context/clear";
       const PARALLEL_ALERTS_ENDPOINT = "http://127.0.0.1:8000/parallel/alerts";
+      const AUTO_ALERTS_ENDPOINT = "http://127.0.0.1:8000/auto-alerts";
       const CHANT_MIC_STATE_ENDPOINT = "http://127.0.0.1:8000/chant/mic-state";
       const LISTEN_ENDPOINT = "http://127.0.0.1:8000/listen";
       const DEFAULT_EDGE_VOICE = "en-US-AriaNeural";
@@ -2345,6 +2577,8 @@
 
       function formatSageSubtitleHtml(text) {
         const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+        const fenceOpenRe = /^\s*```([a-zA-Z0-9_+#.-]*)\s*$/;
+        const fenceCloseRe = /^\s*```\s*$/;
         const tableSepRe = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/;
         const headingRe = /^\s*#{1,6}\s+(.+?)\s*#*$/;
         const hrRe = /^\s*(?:-{3,}|\*{3,})\s*$/;
@@ -2357,6 +2591,27 @@
 
         while (i < lines.length) {
           const line = lines[i];
+
+          // 0. Fenced code block (```lang ... ```)
+          const fenceMatch = line.match(fenceOpenRe);
+          if (fenceMatch) {
+            hasStructured = true;
+            const langLabel = escapeHtml(fenceMatch[1] || "code");
+            i++;
+            const codeLines = [];
+            while (i < lines.length && !fenceCloseRe.test(lines[i])) {
+              codeLines.push(lines[i]);
+              i++;
+            }
+            if (i < lines.length && fenceCloseRe.test(lines[i])) {
+              i++;
+            }
+            const escapedCode = escapeHtml(codeLines.join("\n"));
+            out.push(
+              `<div class="sage-code-block"><div class="sage-code-header"><span class="sage-code-lang">${langLabel}</span><button type="button" class="sage-code-copy">Copy</button></div><pre class="sage-code-pre"><code>${escapedCode}</code></pre></div>`,
+            );
+            continue;
+          }
 
           // 1. Markdown pipe table block
           if (
@@ -2449,6 +2704,7 @@
 
         // Join regular lines with \n while avoiding extra blank newlines around block elements
         const isBlockHtml = (s) =>
+          s.startsWith('<div class="sage-code-block">') ||
           s.startsWith('<div class="sage-table-wrap">') ||
           s.startsWith('<div class="sage-heading">') ||
           s.startsWith('<hr class="sage-divider"') ||
@@ -2533,6 +2789,35 @@
             div.classList.add("has-structured");
           }
           div.innerHTML = formatted.html;
+          div.querySelectorAll(".sage-code-copy").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const block = btn.closest(".sage-code-block");
+              const codeEl = block ? block.querySelector("code") : null;
+              const codeText = codeEl ? codeEl.textContent || "" : "";
+              if (!codeText) return;
+              try {
+                await navigator.clipboard.writeText(codeText);
+                btn.textContent = "Copied";
+              } catch (_) {
+                try {
+                  const ta = document.createElement("textarea");
+                  ta.value = codeText;
+                  ta.style.position = "fixed";
+                  ta.style.opacity = "0";
+                  document.body.appendChild(ta);
+                  ta.select();
+                  document.execCommand("copy");
+                  document.body.removeChild(ta);
+                  btn.textContent = "Copied";
+                } catch (__) {
+                  btn.textContent = "Failed";
+                }
+              }
+              setTimeout(() => {
+                btn.textContent = "Copy";
+              }, 1400);
+            });
+          });
         } else {
           div.textContent = text;
         }
@@ -3027,6 +3312,101 @@
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) pollParallelAlerts();
       });
+
+      // Independent Counsel / Auto-Battle Mode proposal banner & 4s polling (desktop only)
+      const autoProposalBanner = document.getElementById("autoProposalBanner");
+      const isDesktopHost =
+        location.hostname === "127.0.0.1" ||
+        location.hostname === "localhost" ||
+        Boolean(window.pywebview);
+      let isPollingAutoAlerts = false;
+
+      function hideAutoProposal() {
+        if (!autoProposalBanner) return;
+        autoProposalBanner.hidden = true;
+        autoProposalBanner.innerHTML = "";
+      }
+
+      function showAutoProposal(alert) {
+        if (!autoProposalBanner || !alert) return;
+        const type = String(alert.type || "");
+        const msg = String(alert.message || "").trim();
+        if (!msg) return;
+
+        autoProposalBanner.innerHTML = "";
+
+        const head = document.createElement("div");
+        head.className = "auto-proposal-head";
+        const tag = document.createElement("span");
+        tag.className = "auto-proposal-tag";
+        tag.textContent = "INDEPENDENT COUNSEL // PROPOSAL";
+        head.appendChild(tag);
+
+        const body = document.createElement("div");
+        body.className = "auto-proposal-text";
+        body.textContent = msg;
+
+        const actions = document.createElement("div");
+        actions.className = "auto-proposal-actions";
+
+        if (type === "traceback") {
+          const snippet = String(alert.snippet || "").trim();
+          const fixBtn = document.createElement("button");
+          fixBtn.type = "button";
+          fixBtn.className = "auto-proposal-btn";
+          fixBtn.textContent = "Fix / Analyze";
+          fixBtn.addEventListener("click", () => {
+            hideAutoProposal();
+            sendMessage("Analyze and fix this error:\n\n" + snippet);
+          });
+
+          const dismissBtn = document.createElement("button");
+          dismissBtn.type = "button";
+          dismissBtn.className = "auto-proposal-btn secondary";
+          dismissBtn.textContent = "Dismiss";
+          dismissBtn.addEventListener("click", hideAutoProposal);
+
+          actions.appendChild(fixBtn);
+          actions.appendChild(dismissBtn);
+        } else {
+          const ackBtn = document.createElement("button");
+          ackBtn.type = "button";
+          ackBtn.className = "auto-proposal-btn";
+          ackBtn.textContent = "Acknowledge";
+          ackBtn.addEventListener("click", hideAutoProposal);
+          actions.appendChild(ackBtn);
+
+          if (voiceEnabled && !isSpeaking) {
+            speak(msg);
+          }
+        }
+
+        autoProposalBanner.appendChild(head);
+        autoProposalBanner.appendChild(body);
+        autoProposalBanner.appendChild(actions);
+        autoProposalBanner.hidden = false;
+      }
+
+      async function pollAutoAlerts() {
+        if (!isDesktopHost || isPollingAutoAlerts) return;
+        isPollingAutoAlerts = true;
+        try {
+          const res = await fetch(AUTO_ALERTS_ENDPOINT);
+          if (!res.ok) return;
+          const data = await res.json();
+          const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+          for (const alert of alerts) {
+            showAutoProposal(alert);
+          }
+        } catch (_) {
+        } finally {
+          isPollingAutoAlerts = false;
+        }
+      }
+
+      if (isDesktopHost) {
+        setInterval(pollAutoAlerts, 4000);
+      }
 
       /* =====================================================================
          Great Sage Layered SVG + HTML5 Canvas Magic Circle Engine (60fps)

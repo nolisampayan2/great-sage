@@ -80,7 +80,13 @@ Refactor, format, fix, or rewrite highlighted text (captured via Thought Acceler
   - `"use alteration to format as clean JSON"`
   - `"alteration: rewrite professionally"`
 
-### 7. All of Creation, Appraisal, Archive & Command
+### 7. Independent Counsel / Auto-Battle Mode (`自動戦闘状態`)
+Autonomous Windows desktop background watcher (automatically disabled on Vercel / Web Demo) that surfaces a compact **`INDEPENDENT COUNSEL // PROPOSAL`** HUD banner right above the input bar:
+- **Unplugged Battery Guard (every 20s):** Monitors `psutil.sensors_battery()` and fires one-time alerts at `<= 50%` and `<= 25%` while unplugged—complete with an audible TTS readout (even when minimized) and an **Acknowledge** button. Alert flags reset automatically once plugged back in or charged above `50%`.
+- **Crash Traceback Clipboard Watcher (every 3s):** Hashes new clipboard text with SHA-256 to avoid duplicate alerts, detects code exceptions (`Traceback (most recent call last):`, `SyntaxError:`, `ReferenceError:`, `TypeError:`, `UnhandledRuntimeError`, `Exception:`), and offers one-click **Fix / Analyze** or **Dismiss**.
+- **Commands:** `"/auto-mode on"`, `"/auto-mode off"`, `"auto mode"`.
+
+### 8. All of Creation, Appraisal, Archive & Command
 | Skill | Capabilities & Example Commands |
 | --- | --- |
 | **All of Creation** *(Live Web Search & URL Reader)* | Async `ddgs` search triggered automatically by live-info keywords (`latest`, `news`, `weather`, `today`, `price`, `score`, `2026`, etc.) or explicitly via `/search <query>`, plus direct webpage reading and summarization whenever you paste an external `http://` or `https://` URL. |

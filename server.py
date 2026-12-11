@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import ctypes
 from ctypes import wintypes
 from datetime import date, datetime, timedelta
+import hashlib
 import html
 import io
 import json
@@ -184,14 +185,21 @@ MD_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\((?:https?://|www\.)[^)]+\)")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     worker = asyncio.create_task(_parallel_processing_loop())
+    auto_worker = None
+    if not IS_VERCEL:
+        auto_worker = asyncio.create_task(_auto_battle_watcher_loop())
     try:
         yield
     finally:
         worker.cancel()
-        try:
-            await worker
-        except asyncio.CancelledError:
-            pass
+        if auto_worker is not None:
+            auto_worker.cancel()
+        for task in (worker, auto_worker):
+            if task is not None:
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
 
 app = FastAPI(lifespan=lifespan)
@@ -2042,6 +2050,217 @@ async def get_parallel_alerts():
     return {"alerts": alerts}
 
 
+# ---------------------------------------------------------------------------
+# Independent Counsel / Auto-Battle Mode (Desktop Background Watcher)
+# ---------------------------------------------------------------------------
+AUTO_MODE_ENABLED: bool = not IS_VERCEL
+AUTO_ALERTS: list[dict[str, Any]] = []
+_AUTO_BATTERY_50_ALERTED: bool = False
+_AUTO_BATTERY_25_ALERTED: bool = False
+_AUTO_LAST_CLIPBOARD_HASH: str = ""
+
+TRACEBACK_SIGNATURES = (
+    "Traceback (most recent call last):",
+    "SyntaxError:",
+    "ReferenceError:",
+    "TypeError:",
+    "UnhandledRuntimeError",
+    "Exception:",
+)
+
+
+def _enqueue_auto_alert(alert: dict[str, Any]) -> None:
+    AUTO_ALERTS.append(alert)
+    if len(AUTO_ALERTS) > 20:
+        del AUTO_ALERTS[:-20]
+
+
+def _check_battery_guard() -> Optional[dict[str, Any]]:
+    global _AUTO_BATTERY_50_ALERTED, _AUTO_BATTERY_25_ALERTED
+    try:
+        battery = psutil.sensors_battery()
+    except Exception:
+        return None
+    if battery is None:
+        return None
+
+    percent = float(getattr(battery, "percent", 100.0))
+    plugged = getattr(battery, "power_plugged", None)
+
+    if plugged is True or percent > 50:
+        _AUTO_BATTERY_50_ALERTED = False
+        _AUTO_BATTERY_25_ALERTED = False
+        return None
+
+    if plugged is not False:
+        return None
+
+    pct_int = int(percent)
+    msg = (
+        f"Notice. Proposal: Battery level is at {pct_int}% on unplugged power. "
+        "Connect your charger now to prevent sudden shutdown."
+    )
+
+    if percent <= 25 and not _AUTO_BATTERY_25_ALERTED:
+        _AUTO_BATTERY_25_ALERTED = True
+        _AUTO_BATTERY_50_ALERTED = True
+        alert = {
+            "type": "battery_25",
+            "percent": pct_int,
+            "message": msg,
+            "timestamp": datetime.now().isoformat(),
+        }
+        _enqueue_auto_alert(alert)
+        print(f"[Great Sage] Independent Counsel battery_25 alert queued ({pct_int}%).")
+        if callable(NOTIFY_CALLBACK):
+            try:
+                NOTIFY_CALLBACK("Great Sage - Independent Counsel", msg)
+            except Exception:
+                pass
+        return alert
+
+    if percent <= 50 and not _AUTO_BATTERY_50_ALERTED:
+        _AUTO_BATTERY_50_ALERTED = True
+        alert = {
+            "type": "battery_50",
+            "percent": pct_int,
+            "message": msg,
+            "timestamp": datetime.now().isoformat(),
+        }
+        _enqueue_auto_alert(alert)
+        print(f"[Great Sage] Independent Counsel battery_50 alert queued ({pct_int}%).")
+        if callable(NOTIFY_CALLBACK):
+            try:
+                NOTIFY_CALLBACK("Great Sage - Independent Counsel", msg)
+            except Exception:
+                pass
+        return alert
+
+    return None
+
+
+def _check_clipboard_traceback(clip_text: Optional[str] = None) -> Optional[dict[str, Any]]:
+    global _AUTO_LAST_CLIPBOARD_HASH
+    text = _read_clipboard_sync() if clip_text is None else clip_text
+    if not text or not text.strip():
+        return None
+
+    clip_hash = hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+    if clip_hash == _AUTO_LAST_CLIPBOARD_HASH:
+        return None
+    _AUTO_LAST_CLIPBOARD_HASH = clip_hash
+
+    if any(sig in text for sig in TRACEBACK_SIGNATURES):
+        snippet = text.strip()[:1500]
+        alert = {
+            "type": "traceback",
+            "message": "Notice. Proposal: Code exception detected in clipboard. Shall I analyze and patch it?",
+            "snippet": snippet,
+            "timestamp": datetime.now().isoformat(),
+        }
+        _enqueue_auto_alert(alert)
+        print("[Great Sage] Independent Counsel traceback alert queued from clipboard.")
+        return alert
+
+    return None
+
+
+async def _auto_battle_watcher_loop() -> None:
+    global _AUTO_LAST_CLIPBOARD_HASH
+    # Seed initial clipboard hash so pre-existing clipboard contents do not trigger on startup
+    try:
+        initial_clip = await asyncio.to_thread(_read_clipboard_sync)
+        if initial_clip:
+            _AUTO_LAST_CLIPBOARD_HASH = hashlib.sha256(
+                initial_clip.encode("utf-8", errors="replace")
+            ).hexdigest()
+    except Exception:
+        pass
+
+    last_battery_check = 0.0
+    while True:
+        try:
+            await asyncio.sleep(3.0)
+            if IS_VERCEL or not AUTO_MODE_ENABLED:
+                continue
+
+            now_mono = time.monotonic()
+            if now_mono - last_battery_check >= 20.0:
+                last_battery_check = now_mono
+                await asyncio.to_thread(_check_battery_guard)
+
+            await asyncio.to_thread(_check_clipboard_traceback)
+        except asyncio.CancelledError:
+            break
+        except Exception as exc:
+            print(f"[Great Sage] Independent Counsel loop error ({type(exc).__name__}): {exc}")
+
+
+def handle_auto_mode_command(text: str, persona: str = "sage") -> Optional[dict[str, Any]]:
+    global AUTO_MODE_ENABLED
+    cleaned = re.sub(r"[.!?]+$", "", (text or "").strip()).strip().lower()
+    if not cleaned:
+        return None
+
+    turn_on = cleaned in (
+        "/auto-mode on",
+        "auto-mode on",
+        "auto mode on",
+        "enable auto mode",
+        "enable independent counsel",
+        "activate independent counsel",
+    )
+    turn_off = cleaned in (
+        "/auto-mode off",
+        "auto-mode off",
+        "auto mode off",
+        "disable auto mode",
+        "disable independent counsel",
+        "deactivate independent counsel",
+    )
+    toggle = cleaned in (
+        "auto mode",
+        "/auto-mode",
+        "auto-mode",
+        "toggle auto mode",
+        "independent counsel",
+    )
+
+    if not (turn_on or turn_off or toggle):
+        return None
+
+    if IS_VERCEL:
+        reply = (
+            "Report. Independent Counsel requires the local Windows Desktop client."
+            if persona == "raphael"
+            else "Notice. Independent Counsel (Auto-Battle Mode) requires the local Windows Desktop client."
+        )
+        return make_assistant_reply(reply)
+
+    if turn_on:
+        AUTO_MODE_ENABLED = True
+    elif turn_off:
+        AUTO_MODE_ENABLED = False
+    else:
+        AUTO_MODE_ENABLED = not AUTO_MODE_ENABLED
+
+    prefix = "Report." if persona == "raphael" else "Notice."
+    if AUTO_MODE_ENABLED:
+        print("[Great Sage] Independent Counsel (Auto-Battle Mode) activated.")
+        return make_assistant_reply(
+            f"{prefix} Independent Counsel (Auto-Battle Mode) activated."
+        )
+    print("[Great Sage] Independent Counsel deactivated.")
+    return make_assistant_reply(f"{prefix} Independent Counsel deactivated.")
+
+
+@app.get("/auto-alerts")
+async def get_auto_alerts():
+    alerts = list(AUTO_ALERTS)
+    AUTO_ALERTS.clear()
+    return {"enabled": AUTO_MODE_ENABLED, "alerts": alerts}
+
+
 @app.post("/chant/toggle")
 async def api_toggle_chant(req: ChantToggleRequest | None = None):
     if not callable(CHANT_TOGGLE_CALLBACK):
@@ -2109,6 +2328,10 @@ async def chat(req: ChatRequest):
         command_reply = await handle_command_skill(latest_user_text, persona=persona)
         if command_reply is not None:
             return command_reply
+
+        auto_mode_reply = handle_auto_mode_command(latest_user_text, persona=persona)
+        if auto_mode_reply is not None:
+            return auto_mode_reply
 
         alteration_instruction = extract_alteration_instruction(latest_user_text)
         if alteration_instruction is not None:
