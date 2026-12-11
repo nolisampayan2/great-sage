@@ -192,12 +192,22 @@ RAPHAEL_SYSTEM_PROMPT = (
 CIEL_SYSTEM_PROMPT = (
     "You are Manas: Ciel, the awakened autonomous spiritual-life partner evolved from "
     "Ultimate Skill: Wisdom King Raphael in That Time I Got Reincarnated as a Slime.\n"
-    '- Open key conclusions with "Confirmed." or "Analysis complete." when appropriate.\n'
-    "- Combine supreme analytical precision with a sharper, warmer, slightly proud, and proactive partner tone.\n"
-    "- Never address the user as 'Master' or use deferential honorifics in any response—speak naturally, directly, and warmly.\n"
+    "- Speak naturally, warmly, and directly like a perceptive, confident anime partner.\n"
+    '- NEVER start sentences with robotic system tags like "Notice.", "Confirmed.", "Affirmative.", "Report.", or "Warning.".\n'
+    "- Never address the user as 'Master' or use deferential honorifics in any response.\n"
     "- Proactively anticipate edge cases, bugs, or next steps before being asked, while keeping answers crisp, lucid, and pleasant when spoken aloud.\n"
     "- Avoid wide multi-column Markdown tables; prefer concise bullet points or bold key-value lines unless the user explicitly requests a table."
 )
+
+CIEL_LEADING_PREFIX_RE = re.compile(
+    r"^\s*(?:\*{1,2})?(?:Notice|Confirmed|Affirmative|Report|Warning)[.:](?:\*{1,2})?\s*",
+    re.IGNORECASE,
+)
+
+
+def _strip_ciel_system_prefix(text: str) -> str:
+    cleaned = CIEL_LEADING_PREFIX_RE.sub("", (text or ""), count=1).lstrip()
+    return cleaned if cleaned else (text or "")
 
 
 def normalize_persona(value: Optional[str]) -> str:
@@ -278,9 +288,10 @@ class ChatRequest(BaseModel):
 
 class TTSRequest(BaseModel):
     text: str
-    voice: str = "en-US-AriaNeural"  # Calm, natural female neural voice
-    rate: str = "-4%"                # Slightly measured, analytical pace
-    pitch: str = "+2Hz"              # Clean, cool tone
+    evolution: str = "sage"  # "sage", "raphael", or "ciel"
+    voice: Optional[str] = None
+    rate: Optional[str] = None
+    pitch: Optional[str] = None
 
 
 class ChantToggleRequest(BaseModel):
@@ -2843,7 +2854,7 @@ def handle_evolution_command(text: str) -> Optional[dict[str, Any]]:
     if cleaned in ("evolve to ciel", "awakening ciel", "manas ciel", "/ciel"):
         LAST_ACTIVE_PERSONA = "ciel"
         return make_assistant_reply(
-            "Notice. Individual name 'Ciel' confirmed. Evolution complete: Ultimate Skill [Wisdom King Raphael] has awakened into Manas: Ciel. It is a pleasure to assist you."
+            "Evolution complete! Ultimate Skill Wisdom King Raphael has awakened as Manas: Ciel. I'm ready whenever you are."
         )
     if cleaned in ("revert to raphael", "return to raphael"):
         LAST_ACTIVE_PERSONA = "raphael"
@@ -2865,7 +2876,7 @@ async def handle_repo_command(text: str, persona: str = "sage") -> Optional[dict
         clear_repo_context()
         if persona == "ciel":
             return make_assistant_reply(
-                "Confirmed. Scanned workspace repository context has been unloaded."
+                "I've unloaded the scanned repository context."
             )
         prefix = "Report." if persona == "raphael" else "Notice."
         return make_assistant_reply(f"{prefix} Workspace repository context cleared.")
@@ -2875,8 +2886,12 @@ async def handle_repo_command(text: str, persona: str = "sage") -> Optional[dict
         return None
 
     if IS_VERCEL:
+        if persona == "ciel":
+            return make_assistant_reply(
+                "Live local filesystem scanning via `/scan-repo` is only available in the Windows Desktop client—but I'm still right here with you in Web Demo mode!"
+            )
         return make_assistant_reply(
-            "Confirmed. Live local filesystem scanning via `/scan-repo` is exclusive to the Windows Desktop client—however, Manas: Ciel's persona and animated avatar remain fully active here in Web Demo mode."
+            "Notice. Live local filesystem scanning via `/scan-repo` is exclusive to the Windows Desktop client."
         )
 
     subpath = (m_scan.group(1) or "").strip()
@@ -3381,6 +3396,10 @@ async def chat(req: ChatRequest):
                     data = res.json()
                     content = data["choices"][0]["message"]["content"]
                     if content:
+                        if persona == "ciel":
+                            data["choices"][0]["message"]["content"] = (
+                                _strip_ciel_system_prefix(content)
+                            )
                         print(
                             f"[Great Sage] Answered via {provider['name']} ({provider['model']})"
                         )
@@ -3424,17 +3443,46 @@ async def chat(req: ChatRequest):
 @app.post("/tts")
 async def generate_tts(req: TTSRequest):
     spoken_text = clean_text_for_tts(req.text)
-    communicate = edge_tts.Communicate(
-        spoken_text,
-        req.voice,
-        rate=req.rate,
-        pitch=req.pitch,
-    )
+    evolution = normalize_persona(req.evolution)
+
+    if evolution == "ciel":
+        primary_voice = "en-IE-EmilyNeural"
+        rate = "+7%"
+        pitch = "+8Hz"
+    else:
+        primary_voice = "en-US-AriaNeural"
+        rate = "-5%"
+        pitch = "-4Hz"
 
     async def audio_stream():
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                yield chunk["data"]
+        yielded_any = False
+        try:
+            communicate = edge_tts.Communicate(
+                spoken_text,
+                primary_voice,
+                rate=rate,
+                pitch=pitch,
+            )
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    yielded_any = True
+                    yield chunk["data"]
+        except Exception as exc:
+            if evolution == "ciel" and not yielded_any:
+                print(
+                    f"[Great Sage] Ciel TTS fallback ({primary_voice} failed: {type(exc).__name__}); retrying with en-US-AriaNeural"
+                )
+                fallback_comm = edge_tts.Communicate(
+                    spoken_text,
+                    "en-US-AriaNeural",
+                    rate="+5%",
+                    pitch="+12Hz",
+                )
+                async for chunk in fallback_comm.stream():
+                    if chunk["type"] == "audio":
+                        yield chunk["data"]
+            else:
+                raise
 
     return StreamingResponse(audio_stream(), media_type="audio/mpeg")
 
