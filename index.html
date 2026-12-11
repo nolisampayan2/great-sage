@@ -63,6 +63,33 @@
         will-change: transform;
       }
 
+      /* Unified 3-Stage Evolution HUD Variables */
+      body {
+        --hud-accent: #7ce8ff;
+        --hud-icon-accent: #7ce8ff;
+        --hud-border: rgba(124, 232, 255, 0.38);
+        --hud-bg: rgba(10, 20, 32, 0.78);
+        --hud-hover-bg: rgba(56, 189, 248, 0.16);
+        --hud-glow: rgba(56, 189, 248, 0.22);
+      }
+      body.theme-raphael,
+      body[data-persona="raphael"] {
+        --hud-accent: #f6c85f;
+        --hud-icon-accent: #f6c85f;
+        --hud-border: rgba(246, 200, 95, 0.45);
+        --hud-bg: rgba(24, 19, 12, 0.8);
+        --hud-hover-bg: rgba(246, 200, 95, 0.18);
+        --hud-glow: rgba(246, 200, 95, 0.24);
+      }
+      body.theme-ciel {
+        --hud-accent: #fda4af;
+        --hud-icon-accent: #fb7185;
+        --hud-border: rgba(244, 63, 94, 0.48);
+        --hud-bg: rgba(26, 11, 18, 0.82);
+        --hud-hover-bg: rgba(244, 63, 94, 0.18);
+        --hud-glow: rgba(244, 63, 94, 0.26);
+      }
+
       /* Top Bar (minimal controls tucked in top-right) */
       .top-bar {
         position: fixed;
@@ -82,9 +109,9 @@
         pointer-events: auto;
       }
       .top-bar button {
-        background: rgba(103, 232, 249, 0.08);
-        border: 1px solid rgba(103, 232, 249, 0.32);
-        color: rgba(207, 250, 254, 0.92);
+        background: var(--hud-bg);
+        border: 1px solid var(--hud-border);
+        color: var(--hud-accent);
         padding: 6px 12px;
         border-radius: 999px;
         cursor: pointer;
@@ -92,25 +119,20 @@
         font-weight: 600;
         letter-spacing: 0.4px;
         white-space: nowrap;
-        backdrop-filter: blur(6px);
-        transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        box-shadow: 0 0 12px var(--hud-glow);
+        transition:
+          background 0.25s ease,
+          border-color 0.25s ease,
+          color 0.25s ease,
+          box-shadow 0.25s ease;
       }
       .top-bar button:hover {
-        background: rgba(16, 185, 129, 0.2);
-        border-color: rgba(103, 232, 249, 0.65);
+        background: var(--hud-hover-bg);
+        border-color: var(--hud-icon-accent);
         color: #ffffff;
-        box-shadow: 0 0 12px rgba(103, 232, 249, 0.22);
-      }
-      body[data-persona="raphael"] .top-bar button {
-        background: rgba(245, 200, 76, 0.08);
-        border: 1px solid rgba(245, 200, 76, 0.34);
-        color: rgba(255, 224, 138, 0.92);
-      }
-      body[data-persona="raphael"] .top-bar button:hover {
-        background: rgba(239, 68, 68, 0.18);
-        border-color: rgba(245, 200, 76, 0.68);
-        color: #fff3d1;
-        box-shadow: 0 0 14px rgba(239, 68, 68, 0.26);
+        box-shadow: 0 0 16px var(--hud-glow);
       }
 
       /* Hero & Compact Orb Stage */
@@ -1181,11 +1203,16 @@
         align-items: center;
         gap: 6px;
         padding: 5px 6px;
-        background: rgba(4, 14, 18, 0.62);
+        background:
+          radial-gradient(circle at 50% 50%, var(--hud-glow) 0%, transparent 72%),
+          var(--hud-bg);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
-        border: 1px solid rgba(103, 232, 249, 0.3);
+        border: 1px solid var(--hud-border);
         border-radius: 999px;
+        box-shadow:
+          0 10px 28px rgba(0, 0, 0, 0.52),
+          0 0 18px var(--hud-glow);
         transition:
           border-color 0.25s ease,
           box-shadow 0.25s ease,
@@ -1334,23 +1361,11 @@
         }
       }
       .input-bar:focus-within {
-        border-color: rgba(103, 232, 249, 0.72);
-        background: rgba(5, 18, 24, 0.76);
+        border-color: var(--hud-icon-accent);
         box-shadow:
-          0 0 22px rgba(16, 185, 129, 0.22),
-          inset 0 0 12px rgba(103, 232, 249, 0.1);
-      }
-      body[data-persona="raphael"] .input-bar {
-        background: rgba(12, 8, 16, 0.62);
-        border-color: rgba(245, 200, 76, 0.32);
-      }
-      body[data-persona="raphael"] .input-bar:focus-within {
-        border-color: rgba(245, 200, 76, 0.72);
-        background: rgba(16, 10, 20, 0.76);
-        box-shadow:
-          0 0 22px rgba(239, 68, 68, 0.22),
-          0 0 14px rgba(245, 200, 76, 0.22),
-          inset 0 0 12px rgba(245, 200, 76, 0.08);
+          0 10px 32px rgba(0, 0, 0, 0.62),
+          0 0 24px var(--hud-glow),
+          inset 0 0 14px var(--hud-glow);
       }
       .input-bar input {
         flex: 1;
@@ -1363,12 +1378,12 @@
         outline: none;
       }
       .input-bar input::placeholder {
-        color: rgba(210, 232, 230, 0.45);
+        color: rgba(210, 232, 230, 0.48);
       }
-      .input-bar button {
-        background: rgba(255, 204, 77, 0.1);
-        color: #ffd875;
-        border: 1px solid rgba(255, 204, 77, 0.42);
+      .input-bar > button {
+        background: var(--hud-bg);
+        color: var(--hud-accent);
+        border: 1px solid var(--hud-border);
         padding: 7px 18px;
         border-radius: 999px;
         font-size: 0.85rem;
@@ -1376,57 +1391,49 @@
         letter-spacing: 0.4px;
         cursor: pointer;
         white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
         transition:
           background 0.2s ease,
           border-color 0.2s ease,
           color 0.2s ease,
           box-shadow 0.2s ease;
       }
-      .input-bar button:hover {
-        background: rgba(255, 204, 77, 0.22);
-        border-color: rgba(255, 216, 117, 0.75);
-        color: #fff6d6;
-        box-shadow: 0 0 14px rgba(255, 204, 77, 0.22);
+      .input-bar > button:hover {
+        background: var(--hud-hover-bg);
+        border-color: var(--hud-icon-accent);
+        color: #ffffff;
+        box-shadow: 0 0 14px var(--hud-glow);
       }
-      .input-bar button.attach {
-        background: rgba(255, 204, 77, 0.06);
-        color: rgba(255, 216, 117, 0.88);
-        border: 1px solid rgba(255, 204, 77, 0.28);
+      .input-bar > button.attach {
         padding: 7px 10px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+        color: var(--hud-icon-accent);
       }
-      .input-bar button.attach:hover {
-        background: rgba(255, 204, 77, 0.18);
-        border-color: rgba(255, 216, 117, 0.68);
-        color: #fff6d6;
-      }
-      .input-bar button.mic {
-        background: rgba(90, 230, 200, 0.08);
-        color: #7efce0;
-        border: 1px solid rgba(90, 230, 200, 0.35);
+      .input-bar > button.mic {
         padding: 7px 14px;
+        color: var(--hud-accent);
       }
-      .input-bar button.mic:hover {
-        background: rgba(90, 230, 200, 0.18);
-        border-color: rgba(126, 252, 224, 0.68);
-        box-shadow: 0 0 14px rgba(90, 230, 200, 0.2);
+      .input-bar > button.mic svg,
+      .input-bar > button.attach svg {
+        color: currentColor;
+        flex-shrink: 0;
       }
-      .input-bar button.mic.listening {
-        background: rgba(255, 77, 77, 0.28);
-        color: #fff;
-        border-color: rgba(255, 107, 107, 0.85);
-        box-shadow: 0 0 16px rgba(255, 77, 77, 0.35);
+      .input-bar > button.mic.listening {
+        background: var(--hud-hover-bg);
+        color: #ffffff;
+        border-color: var(--hud-icon-accent);
+        box-shadow: 0 0 18px var(--hud-glow);
         animation: micPulse 1.1s ease-in-out infinite;
       }
       @keyframes micPulse {
         0%,
         100% {
-          box-shadow: 0 0 10px rgba(255, 77, 77, 0.32);
+          box-shadow: 0 0 10px var(--hud-glow);
         }
         50% {
-          box-shadow: 0 0 22px rgba(255, 107, 107, 0.72);
+          box-shadow: 0 0 24px var(--hud-glow), 0 0 8px var(--hud-icon-accent);
         }
       }
 
@@ -1446,17 +1453,6 @@
           #0a0814 50%,
           #030208 100%
         );
-      }
-      body.theme-ciel .top-bar button {
-        background: rgba(246, 200, 95, 0.09);
-        border-color: rgba(246, 200, 95, 0.42);
-        color: #fef3c7;
-      }
-      body.theme-ciel .top-bar button:hover {
-        background: rgba(244, 63, 94, 0.2);
-        border-color: rgba(124, 232, 255, 0.75);
-        color: #ffffff;
-        box-shadow: 0 0 14px rgba(246, 200, 95, 0.34);
       }
       body.theme-ciel .orb-stage {
         padding-top: 38px;
@@ -1503,30 +1499,6 @@
         body.theme-ciel.chat-active .status {
           margin-top: 14px;
         }
-      }
-      body.theme-ciel .input-bar {
-        border-color: rgba(244, 63, 94, 0.48);
-        box-shadow:
-          0 10px 30px rgba(0, 0, 0, 0.58),
-          0 0 20px rgba(244, 63, 94, 0.18);
-      }
-      body.theme-ciel .input-bar:focus-within {
-        border-color: rgba(251, 113, 133, 0.82);
-        box-shadow:
-          0 10px 32px rgba(0, 0, 0, 0.64),
-          0 0 24px rgba(244, 63, 94, 0.34),
-          inset 0 0 12px rgba(244, 63, 94, 0.12);
-      }
-      body.theme-ciel .input-bar > button:not(.mic) {
-        background: rgba(244, 63, 94, 0.14);
-        border-color: rgba(244, 63, 94, 0.52);
-        color: #fda4af;
-      }
-      body.theme-ciel .input-bar > button:not(.mic):hover {
-        background: rgba(244, 63, 94, 0.28);
-        border-color: rgba(253, 164, 175, 0.85);
-        color: #fff1f2;
-        box-shadow: 0 0 16px rgba(244, 63, 94, 0.36);
       }
       body.theme-ciel .sage-keyword,
       body.theme-ciel .sage-heading {
@@ -2217,8 +2189,24 @@
           />
         </svg>
       </button>
-      <button class="mic" id="micBtn" onclick="startListening()">
-        🎙️ Speak
+      <button class="mic" id="micBtn" type="button" onclick="startListening()">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+          <line x1="12" y1="19" x2="12" y2="23" />
+          <line x1="8" y1="23" x2="16" y2="23" />
+        </svg>
+        <span>Speak</span>
       </button>
       <input
         id="userInput"
@@ -3815,11 +3803,14 @@
         return { mimeType: "", filename: "recording.webm" };
       }
 
+      const MIC_ICON_SVG =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>';
+
       function resetMicButtonUI() {
         const micBtn = document.getElementById("micBtn");
         if (micBtn) {
           micBtn.classList.remove("listening");
-          micBtn.textContent = "🎙️ Speak";
+          micBtn.innerHTML = MIC_ICON_SVG + "<span>Speak</span>";
         }
       }
 
