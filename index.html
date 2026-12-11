@@ -2558,7 +2558,7 @@
         if (isEvolving) return;
         if (currentPersona === "ciel") {
           const alreadyMsg =
-            "Confirmed. Manas: Ciel is already awakened and ready to assist.";
+            "Manas: Ciel is already awakened and ready whenever you are.";
           document.body.classList.add("chat-active");
           if (fromUserText) appendMessage("user", fromUserText);
           appendMessage("ai", alreadyMsg);
@@ -2598,7 +2598,7 @@
         isEvolving = false;
 
         const cielLine =
-          "Notice. Individual name 'Ciel' confirmed. Evolution complete: Ultimate Skill [Wisdom King Raphael] has awakened into Manas: Ciel. It is a pleasure to assist you.";
+          "Evolution complete! Ultimate Skill Wisdom King Raphael has awakened as Manas: Ciel. I'm ready whenever you are.";
         document.body.classList.add("chat-active");
         messages.push({ role: "assistant", content: cielLine });
         appendMessage("ai", cielLine);
@@ -3175,7 +3175,11 @@
         // *italic*
         html = html.replace(/(?<!\*)\*([^*\n]+?)\*(?!\*)/g, "<em>$1</em>");
 
-        if (highlightOpening) {
+        if (
+          highlightOpening &&
+          !document.body.classList.contains("theme-ciel") &&
+          currentPersona !== "ciel"
+        ) {
           html = html.replace(
             /^(\s*)<strong class="sage-highlight">(Notice[.:]|Answer[.:]|Report[.:]|Confirmed[.:]|Affirmative[.:])<\/strong>/,
             '$1<span class="sage-keyword">$2</span>',
@@ -3492,6 +3496,48 @@
         chatBox.scrollTop = chatBox.scrollHeight;
       }
 
+      const CIEL_FALLBACK_VOICE_PRIORITY = [
+        "microsoft ava",
+        "microsoft jenny",
+        "google us english",
+        "samantha",
+      ];
+
+      function getActiveEvolution() {
+        if (
+          document.body.classList.contains("theme-ciel") ||
+          currentPersona === "ciel"
+        ) {
+          return "ciel";
+        }
+        if (
+          document.body.classList.contains("theme-raphael") ||
+          currentPersona === "raphael"
+        ) {
+          return "raphael";
+        }
+        return "sage";
+      }
+
+      function pickFallbackVoiceForEvolution(evolution) {
+        if (!("speechSynthesis" in window)) return fallbackVoice;
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices.length) return fallbackVoice;
+        const enVoices = voices.filter((v) => /^en\b/i.test(v.lang));
+        const pool = enVoices.length ? enVoices : voices;
+
+        if (evolution === "ciel") {
+          for (const pattern of CIEL_FALLBACK_VOICE_PRIORITY) {
+            const match = pool.find((v) =>
+              v.name.toLowerCase().includes(pattern),
+            );
+            if (match) return match;
+          }
+        }
+        if (!fallbackVoice) loadFallbackVoice();
+        return fallbackVoice;
+      }
+
       function speakWithBrowserFallback(text, token) {
         return new Promise((resolve) => {
           if (!("speechSynthesis" in window) || token !== speechToken) {
@@ -3502,15 +3548,21 @@
             resolve();
             return;
           }
-          if (!fallbackVoice) loadFallbackVoice();
+          const evolution = getActiveEvolution();
+          const chosenVoice = pickFallbackVoiceForEvolution(evolution);
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(text);
-          if (fallbackVoice) {
-            utter.voice = fallbackVoice;
-            utter.lang = fallbackVoice.lang;
+          if (chosenVoice) {
+            utter.voice = chosenVoice;
+            utter.lang = chosenVoice.lang;
           }
-          utter.rate = 0.96;
-          utter.pitch = 1.05;
+          if (evolution === "ciel") {
+            utter.pitch = 1.24;
+            utter.rate = 1.05;
+          } else {
+            utter.pitch = 0.92;
+            utter.rate = 0.96;
+          }
           resolvePendingSpeech = resolve;
           utter.onstart = () => {
             if (token !== speechToken) return;
@@ -3518,7 +3570,10 @@
             setCielSpeaking(true);
             notifyChantMicState(true);
             orb.classList.add("active");
-            statusEl.textContent = "Report. Transmitting Response...";
+            statusEl.textContent =
+              evolution === "ciel"
+                ? "MANAS: CIEL — SPEAKING..."
+                : "Report. Transmitting Response...";
           };
           const finishSpeech = () => {
             if (resolvePendingSpeech === resolve) {
@@ -3552,15 +3607,15 @@
         isSpeaking = true;
         notifyChantMicState(true);
 
+        const evolution = getActiveEvolution();
+
         try {
           const res = await fetch(TTS_ENDPOINT, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               text: cleanText,
-              voice: DEFAULT_EDGE_VOICE,
-              rate: "-4%",
-              pitch: "+2Hz",
+              evolution,
             }),
             signal: controller.signal,
           });
@@ -3613,7 +3668,10 @@
 
             orb.classList.add("active");
             setCielSpeaking(true);
-            statusEl.textContent = "Report. Transmitting Response...";
+            statusEl.textContent =
+              evolution === "ciel"
+                ? "MANAS: CIEL — SPEAKING..."
+                : "Report. Transmitting Response...";
             source.start(0);
             startVoiceAnalysis();
           });
@@ -3843,9 +3901,14 @@
         orb.classList.add("active");
         isThinking = true;
         notifyChantMicState(true);
-        statusEl.textContent = attachmentPayload
-          ? "Notice. Executing Appraisal..."
-          : "Notice. Executing Thought Acceleration...";
+        statusEl.textContent =
+          getActiveEvolution() === "ciel"
+            ? attachmentPayload
+              ? "MANAS: CIEL — APPRAISING TARGET..."
+              : "MANAS: CIEL — THINKING..."
+            : attachmentPayload
+              ? "Notice. Executing Appraisal..."
+              : "Notice. Executing Thought Acceleration...";
 
         try {
           // Hide Thought Acceleration pill right as the prompt consumes it
