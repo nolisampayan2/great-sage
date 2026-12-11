@@ -2079,6 +2079,212 @@ async def handle_predator_command(
     )
 
 
+# ---------------------------------------------------------------------------
+# Synthesize & Separate (Multi-Source Synthesis & Modular Decomposition)
+# ---------------------------------------------------------------------------
+SYNTH_MAX_URLS = 4
+SYNTH_URL_MAX_CHARS = 3500
+SYNTH_ATTACHMENT_MAX_CHARS = 6000
+
+
+def parse_synthesize_separate_command(text: str) -> tuple[Optional[str], str]:
+    raw = (text or "").strip()
+    if not raw:
+        return None, ""
+    m_syn = re.match(r"^(?:/synthesize|synthesize:)(?:\s+([\s\S]*))?$", raw, re.IGNORECASE)
+    if m_syn:
+        return "synthesize", (m_syn.group(1) or "").strip()
+    m_sep = re.match(r"^(?:/separate|separate:)(?:\s+([\s\S]*))?$", raw, re.IGNORECASE)
+    if m_sep:
+        return "separate", (m_sep.group(1) or "").strip()
+    return None, ""
+
+
+def extract_multiple_urls(
+    text: str, max_urls: int = SYNTH_MAX_URLS
+) -> tuple[list[str], str]:
+    """Extract up to max_urls unique external URLs (stripping Markdown link syntax) and return residual text."""
+    working = text or ""
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _add_url(candidate: str) -> None:
+        cleaned = (candidate or "").strip().rstrip(".,);]>'\"")
+        if not cleaned or not re.match(r"^https?://", cleaned, re.IGNORECASE):
+            return
+        parsed = urlparse(cleaned)
+        host = (parsed.hostname or "").lower()
+        if host in ("localhost", "127.0.0.1", "0.0.0.0"):
+            return
+        key = cleaned.lower()
+        if key not in seen and len(found) < max_urls:
+            seen.add(key)
+            found.append(cleaned)
+
+    # 1. Strip Markdown links like [label](https://...) first
+    def _md_repl(match: re.Match) -> str:
+        _add_url(match.group(2))
+        return " "
+
+    working = re.sub(
+        r"\[([^\]]*)\]\((https?://[^\s)]+)\)", _md_repl, working, flags=re.IGNORECASE
+    )
+
+    # 2. Extract any remaining bare http(s) URLs
+    def _bare_repl(match: re.Match) -> str:
+        _add_url(match.group(0))
+        return " "
+
+    working = re.sub(r"https?://[^\s<>\"']+", _bare_repl, working, flags=re.IGNORECASE)
+    residual = re.sub(r"[ \t]{2,}", " ", working).strip()
+    return found, residual
+
+
+def build_synthesize_separate_messages(
+    mode: str,
+    persona: str,
+    sources: list[dict[str, str]],
+    residual_text: str = "",
+) -> list[dict[str, str]]:
+    base_prompt = (
+        RAPHAEL_SYSTEM_PROMPT if persona == "raphael" else GREAT_SAGE_SYSTEM_PROMPT
+    )
+    if mode == "synthesize":
+        mode_instructions = (
+            "Active Skill: Synthesize (Multi-Source Integration).\n"
+            "Instructions: Merge and cross-reference all provided sources into one cohesive, "
+            "deduplicated synthesis, unified code module, or side-by-side comparison table. "
+            "Clearly attribute key points by source, avoid repetition, and keep formatting crisp."
+        )
+    else:
+        mode_instructions = (
+            "Active Skill: Separate (Modular Decomposition).\n"
+            "Instructions: Decompose the provided monolith script, long study guide, or stack trace "
+            "into cleanly separated modular components, root-cause stages, or a numbered step-by-step "
+            "action checklist with clear headings and code blocks where applicable."
+        )
+
+    blocks: list[str] = []
+    for idx, src in enumerate(sources, start=1):
+        label = src.get("label", f"Source {idx}")
+        content = src.get("content", "")
+        blocks.append(f"[Source {idx}: {label}]\n{content}")
+
+    if residual_text:
+        blocks.append(f"[User Request / Pasted Input]\n{residual_text}")
+
+    user_payload = "\n\n".join(blocks)
+    return [
+        {"role": "system", "content": f"{base_prompt}\n\n{mode_instructions}"},
+        {"role": "user", "content": user_payload},
+    ]
+
+
+async def handle_synthesize_separate_command(
+    text: str, active_attachment: Optional[Attachment], persona: str = "sage"
+) -> Optional[dict[str, Any]]:
+    mode, body = parse_synthesize_separate_command(text)
+    if mode is None:
+        return None
+
+    urls, residual_text = extract_multiple_urls(body, max_urls=SYNTH_MAX_URLS)
+    if not urls and active_attachment is None and not residual_text:
+        return make_assistant_reply(
+            "Notice. Provide URLs, an attached file, or pasted text/code after /synthesize or /separate."
+        )
+
+    sources: list[dict[str, str]] = []
+    fetch_errors: list[str] = []
+
+    # 1. Concurrently fetch all extracted URLs (up to 4, capped at ~3,500 chars each)
+    if urls:
+        print(f"[Great Sage] Invoking {mode.title()} across {len(urls)} URL(s)...")
+        results = await asyncio.gather(
+            *(fetch_webpage_text(u, max_chars=SYNTH_URL_MAX_CHARS) for u in urls),
+            return_exceptions=True,
+        )
+        for u, res in zip(urls, results):
+            if isinstance(res, Exception):
+                fetch_errors.append(f"{u} ({type(res).__name__})")
+                continue
+            page_text, url_err = res
+            if url_err or not page_text.strip():
+                fetch_errors.append(f"{u} ({url_err or 'empty'})")
+                continue
+            sources.append(
+                {
+                    "label": f"{_derive_url_title(u)} ({u})",
+                    "content": page_text[:SYNTH_URL_MAX_CHARS],
+                }
+            )
+
+    # 2. Extract attached PDF/code/text file if provided
+    if active_attachment is not None:
+        file_text, file_err = _extract_text_from_attachment_for_predator(active_attachment)
+        if file_err:
+            if not sources and not residual_text:
+                return make_assistant_reply(file_err)
+            fetch_errors.append(f"{active_attachment.filename} ({file_err})")
+        elif file_text.strip():
+            sources.append(
+                {
+                    "label": active_attachment.filename or "Attached File",
+                    "content": file_text[:SYNTH_ATTACHMENT_MAX_CHARS],
+                }
+            )
+
+    if not sources and not residual_text:
+        err_summary = "; ".join(fetch_errors[:3]) if fetch_errors else "no readable content"
+        return make_assistant_reply(
+            f"Notice. Unable to retrieve source content for /{mode}: {err_summary}."
+        )
+
+    synth_messages = build_synthesize_separate_messages(
+        mode=mode,
+        persona=persona,
+        sources=sources,
+        residual_text=residual_text,
+    )
+
+    try:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+            for provider in PROVIDERS:
+                api_key = provider["api_key"]
+                if not api_key:
+                    continue
+                headers = {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                    **provider["extra_headers"],
+                }
+                payload = {
+                    "model": provider["model"],
+                    "messages": synth_messages,
+                    "temperature": 0.35,
+                }
+                try:
+                    res = await client.post(
+                        provider["url"], headers=headers, json=payload
+                    )
+                    if res.status_code == 200:
+                        data = res.json()
+                        content = data["choices"][0]["message"]["content"]
+                        if content and content.strip():
+                            print(
+                                f"[Great Sage] {mode.title()} completed via {provider['name']} ({provider['model']})"
+                            )
+                            return make_assistant_reply(content.strip())
+                except Exception as exc:
+                    print(
+                        f"[Great Sage] {mode.title()} {provider['name']} error ({type(exc).__name__}); trying next provider..."
+                    )
+                    continue
+    except Exception as exc:
+        print(f"[Great Sage] {mode.title()} execution error ({type(exc).__name__}): {exc}")
+
+    return make_assistant_reply(EXHAUSTED_MESSAGE)
+
+
 def add_archive_entry(fact: str) -> tuple[bool, str]:
     """Add a fact to memory.json (case-insensitive dedupe, capped at 50 entries)."""
     clean_fact = re.sub(r"\s+", " ", fact).strip()
@@ -2921,6 +3127,13 @@ async def chat(req: ChatRequest):
     )
     if predator_reply is not None:
         return predator_reply
+
+    # Synthesize & Separate commands (multi-URL / attachment / pasted code synthesis & decomposition)
+    synth_reply = await handle_synthesize_separate_command(
+        get_latest_user_text(messages), active_attachment, persona=persona
+    )
+    if synth_reply is not None:
+        return synth_reply
 
     # Direct Archive, Command & Live Screen Appraisal skills (when no file attachment is present)
     if not active_attachment:

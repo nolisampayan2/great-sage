@@ -95,7 +95,14 @@ Lightweight pure-Python chunking (`800`-char overlapping chunks) and keyword-ove
 - **Automatic Context Retrieval:** Normal chat queries automatically score stored chunks by keyword overlap + source title boost and inject up to the top 3 matching `[Stomach Source: ...]` excerpts into the LLM prompt.
 - **Management Commands:** `"/stomach"` (list isolated sources & capacity), `"/digest <keyword>"` (remove matching sources), `"/purge-stomach"` (clear all sources).
 
-### 9. All of Creation, Appraisal, Archive & Command
+### 9. Synthesize & Separate (`統合・分離`) — Multi-Source Synthesis & Modular Decomposition
+Concurrently fetches up to `4` external URLs via `asyncio.gather` (capped at `3,500` chars per source) and combines them with uploaded files or pasted text/code (compatible with both Windows desktop and `IS_VERCEL=1`):
+- **Synthesize (`/synthesize` or `synthesize:`):** Merges and cross-references multiple URLs, documents, or code snippets into a single deduplicated synthesis, unified module, or side-by-side comparison table with source attribution.
+  - Example: `"/synthesize https://en.wikipedia.org/wiki/FastAPI https://en.wikipedia.org/wiki/Flask"`
+- **Separate (`/separate` or `separate:`):** Decomposes a monolith script, long study guide, or crash stack trace into modular components, root-cause stages, or a numbered step-by-step action checklist.
+  - Example: `"/separate break this down into modular steps: <paste code or notes>"`
+
+### 10. All of Creation, Appraisal, Archive & Command
 | Skill | Capabilities & Example Commands |
 | --- | --- |
 | **All of Creation** *(Live Web Search & URL Reader)* | Async `ddgs` search triggered automatically by live-info keywords (`latest`, `news`, `weather`, `today`, `price`, `score`, `2026`, etc.) or explicitly via `/search <query>`, plus direct webpage reading and summarization whenever you paste an external `http://` or `https://` URL. |
