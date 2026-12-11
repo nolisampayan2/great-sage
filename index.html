@@ -2931,6 +2931,20 @@
         return impulse;
       }
 
+      let ttsAudioEl = null;
+      let ttsMediaSource = null;
+      let currentTtsBlobUrl = null;
+      let voiceTimeData = null;
+
+      function ensureTtsAudioElement() {
+        if (!ttsAudioEl) {
+          ttsAudioEl = new Audio();
+          ttsAudioEl.crossOrigin = "anonymous";
+          ttsAudioEl.preload = "auto";
+        }
+        return ttsAudioEl;
+      }
+
       function ensureAudioGraph() {
         if (!audioCtx) {
           const AudioContextClass =
@@ -2939,8 +2953,9 @@
 
           analyserNode = audioCtx.createAnalyser();
           analyserNode.fftSize = 256;
-          analyserNode.smoothingTimeConstant = 0.8;
+          analyserNode.smoothingTimeConstant = 0.78;
           voiceFreqData = new Uint8Array(analyserNode.frequencyBinCount);
+          voiceTimeData = new Uint8Array(analyserNode.fftSize);
 
           dryGainNode = audioCtx.createGain();
           dryGainNode.gain.value = 0.82;
@@ -2955,6 +2970,14 @@
           dryGainNode.connect(audioCtx.destination);
           convolverNode.connect(wetGainNode);
           wetGainNode.connect(audioCtx.destination);
+        }
+        const audio = ensureTtsAudioElement();
+        if (!ttsMediaSource && audioCtx) {
+          try {
+            ttsMediaSource = audioCtx.createMediaElementSource(audio);
+            ttsMediaSource.connect(analyserNode);
+            ttsMediaSource.connect(convolverNode);
+          } catch (_) {}
         }
         return audioCtx;
       }
@@ -3013,6 +3036,10 @@
         isSpeaking = false;
         setCielSpeaking(false);
         stopVoiceAnalysis();
+        voiceLevel = 0;
+        if (typeof window.resetCielMouth === "function") {
+          window.resetCielMouth();
+        }
         if (resolvePendingSpeech) {
           const done = resolvePendingSpeech;
           resolvePendingSpeech = null;
@@ -3021,6 +3048,20 @@
         if (ttsAbortController) {
           ttsAbortController.abort();
           ttsAbortController = null;
+        }
+        if (ttsAudioEl) {
+          try {
+            ttsAudioEl.pause();
+            ttsAudioEl.currentTime = 0;
+            ttsAudioEl.removeAttribute("src");
+            ttsAudioEl.load();
+          } catch (_) {}
+        }
+        if (currentTtsBlobUrl) {
+          try {
+            URL.revokeObjectURL(currentTtsBlobUrl);
+          } catch (_) {}
+          currentTtsBlobUrl = null;
         }
         if (currentAudioSource) {
           try {
@@ -3617,6 +3658,9 @@
             if (token === speechToken) {
               isSpeaking = false;
               setCielSpeaking(false);
+              if (typeof window.resetCielMouth === "function") {
+                window.resetCielMouth();
+              }
               orb.classList.remove("active");
               statusEl.textContent = getIdleStatusText();
               if (!isThinking && !isListening) {
@@ -3639,7 +3683,7 @@
         const token = speechToken;
         const controller = new AbortController();
         ttsAbortController = controller;
-        isSpeaking = true;
+        // Keep isSpeaking = false while fetching /tts so Ciel's mouth stays closed until playback starts
         notifyChantMicState(true);
 
         const evolution = getActiveEvolution();
@@ -3659,62 +3703,116 @@
             throw new Error(`TTS HTTP ${res.status}`);
           }
 
-          const arrayBuffer = await res.arrayBuffer();
+          const audioBlob = await res.blob();
           if (token !== speechToken) return;
 
-          const ctx = ensureAudioGraph();
-          if (ctx.state === "suspended") {
-            await ctx.resume();
-          }
+          try {
+            const ctx = ensureAudioGraph();
+            if (ctx && ctx.state === "suspended") {
+              await ctx.resume();
+            }
+          } catch (_) {}
 
-          const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-          if (token !== speechToken) return;
+          const audio = ensureTtsAudioElement();
+          const blobUrl = URL.createObjectURL(audioBlob);
+          currentTtsBlobUrl = blobUrl;
+          audio.src = blobUrl;
 
-          await new Promise((resolve) => {
-            const source = ctx.createBufferSource();
-            source.buffer = audioBuffer;
-            source.connect(analyserNode);
-            source.connect(convolverNode);
-            currentAudioSource = source;
-            resolvePendingSpeech = resolve;
+          await new Promise((resolve, reject) => {
+            let settled = false;
+            resolvePendingSpeech = () => {
+              cleanup();
+              resolve();
+            };
 
-            source.onended = () => {
-              if (currentAudioSource === source) {
+            const cleanup = () => {
+              audio.removeEventListener("playing", onPlaying);
+              audio.removeEventListener("ended", onFinish);
+              audio.removeEventListener("pause", onFinish);
+              audio.removeEventListener("error", onError);
+              if (currentTtsBlobUrl === blobUrl) {
                 try {
-                  source.disconnect();
+                  URL.revokeObjectURL(blobUrl);
                 } catch (_) {}
-                currentAudioSource = null;
+                currentTtsBlobUrl = null;
               }
-              if (resolvePendingSpeech === resolve) {
+              if (resolvePendingSpeech) {
                 resolvePendingSpeech = null;
               }
+            };
+
+            const resetSpeakingState = () => {
               if (token === speechToken) {
                 isSpeaking = false;
                 setCielSpeaking(false);
                 stopVoiceAnalysis();
+                voiceLevel = 0;
+                if (typeof window.resetCielMouth === "function") {
+                  window.resetCielMouth();
+                }
                 orb.classList.remove("active");
                 statusEl.textContent = getIdleStatusText();
                 if (!isThinking && !isListening) {
                   notifyChantMicState(false);
                 }
               }
+            };
+
+            const onPlaying = () => {
+              if (token !== speechToken) return;
+              isSpeaking = true;
+              setCielSpeaking(true);
+              orb.classList.add("active");
+              statusEl.textContent =
+                evolution === "ciel"
+                  ? "MANAS: CIEL — SPEAKING..."
+                  : "Report. Transmitting Response...";
+              if (analyserNode && ttsMediaSource) {
+                startVoiceAnalysis();
+              }
+            };
+
+            const onFinish = () => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              resetSpeakingState();
               resolve();
             };
 
-            orb.classList.add("active");
-            setCielSpeaking(true);
-            statusEl.textContent =
-              evolution === "ciel"
-                ? "MANAS: CIEL — SPEAKING..."
-                : "Report. Transmitting Response...";
-            source.start(0);
-            startVoiceAnalysis();
+            const onError = () => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              resetSpeakingState();
+              reject(new Error("Audio element playback error"));
+            };
+
+            audio.addEventListener("playing", onPlaying);
+            audio.addEventListener("ended", onFinish);
+            audio.addEventListener("pause", onFinish);
+            audio.addEventListener("error", onError);
+
+            const playPromise = audio.play();
+            if (playPromise && typeof playPromise.catch === "function") {
+              playPromise.catch((err) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resetSpeakingState();
+                reject(err);
+              });
+            }
           });
         } catch (err) {
           if (err.name === "AbortError" || token !== speechToken) return;
           isSpeaking = false;
           setCielSpeaking(false);
           stopVoiceAnalysis();
+          voiceLevel = 0;
+          if (typeof window.resetCielMouth === "function") {
+            window.resetCielMouth();
+          }
           console.warn(
             "Local Edge-TTS server unreachable; falling back to speechSynthesis:",
             err,
@@ -5929,19 +6027,37 @@
             }
           }
 
-          // Multi-frequency syllable voice-reactive lip-sync (calm, dainty amplitude)
-          const targetMouth = speaking
-            ? Math.min(
+          // Real-time audio amplitude lip-sync (gated strictly on actual audio playback)
+          let targetMouth = 0;
+          if (speaking) {
+            if (isVoicePlaying && analyserNode && voiceTimeData) {
+              analyserNode.getByteTimeDomainData(voiceTimeData);
+              let sumSq = 0;
+              for (let i = 0; i < voiceTimeData.length; i++) {
+                const centered = (voiceTimeData[i] - 128) / 128;
+                sumSq += centered * centered;
+              }
+              const rms = Math.sqrt(sumSq / voiceTimeData.length);
+              const liveAmp = Math.min(1, Math.max(0, (rms - 0.015) * 4.4));
+              const combined = Math.max(liveAmp, voiceLevel * 0.92);
+              // Close mouth cleanly during natural silent pauses between sentences
+              targetMouth = combined < 0.05 ? 0 : Math.min(1, combined);
+            } else {
+              // Smooth sine-wave fallback for Web Speech API (no AnalyserNode stream)
+              targetMouth = Math.min(
                 1,
                 Math.abs(
                   Math.sin(timeSec * 9) * 0.65 +
                     Math.sin(timeSec * 15) * 0.35,
-                ) *
-                  0.85 +
-                  voiceLevel * 0.25,
-              )
-            : 0;
-          mouthOpen += (targetMouth - mouthOpen) * Math.min(1, dt * 14);
+                ) * 0.82,
+              );
+            }
+          }
+          const mouthLerp = targetMouth > mouthOpen ? 22 : 16;
+          mouthOpen += (targetMouth - mouthOpen) * Math.min(1, dt * mouthLerp);
+          if (!speaking && mouthOpen < 0.01) {
+            mouthOpen = 0;
+          }
 
           ctx.clearRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
           const cx = LOGICAL_SIZE * 0.5;
@@ -6312,6 +6428,10 @@
 
           requestAnimationFrame(renderCielFrame);
         }
+
+        window.resetCielMouth = function resetCielMouth() {
+          mouthOpen = 0;
+        };
 
         window.startCielHoloLoop = function startCielHoloLoop() {
           if (holoRunning || currentPersona !== "ciel") return;
