@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 import ctypes
 from ctypes import wintypes
 from datetime import date, datetime, timedelta
+from email.parser import BytesParser
+from email.policy import default as email_default_policy
 import hashlib
 import html
 import io
@@ -26,7 +28,7 @@ import edge_tts
 import httpx
 import psutil
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -2297,6 +2299,173 @@ async def api_listen_voice():
     except Exception as exc:
         print(f"[Great Sage] /listen error ({type(exc).__name__}): {exc}")
         return {"text": "", "reason": "error"}
+
+
+# ---------------------------------------------------------------------------
+# Voice of the World - Groq Whisper Speech-to-Text (POST /transcribe)
+# ---------------------------------------------------------------------------
+WHISPER_PROMPT_HINT = (
+    "Great Sage, Wisdom King Raphael, FastAPI, Supabase, Vercel, "
+    "FFmpeg, GitHub, Python, JavaScript"
+)
+TRANSCRIBE_ALLOWED_EXTS = {".webm", ".mp4", ".m4a", ".wav", ".ogg", ".mp3"}
+TRANSCRIBE_MAX_BYTES = 24 * 1024 * 1024
+
+
+def _parse_multipart_audio_fallback(
+    content_type_header: str, raw_body: bytes
+) -> tuple[str, str, bytes]:
+    """Stdlib multipart/form-data parser fallback if python-multipart is unavailable."""
+    header_bytes = (
+        f"Content-Type: {content_type_header}\r\nMIME-Version: 1.0\r\n\r\n"
+    ).encode("utf-8", errors="ignore")
+    msg = BytesParser(policy=email_default_policy).parsebytes(header_bytes + raw_body)
+    if msg.is_multipart():
+        for part in msg.iter_parts():
+            disp_name = part.get_param("name", header="content-disposition")
+            if disp_name == "file":
+                filename = part.get_filename() or "recording.webm"
+                ctype = part.get_content_type() or "audio/webm"
+                payload = part.get_payload(decode=True) or b""
+                return filename, ctype, payload
+    return "", "", b""
+
+
+def _transcribe_via_urllib(
+    groq_api_key: str, filename: str, content_type: str, audio_bytes: bytes
+) -> dict[str, Any]:
+    """Standard-library multipart/form-data upload to Groq Whisper API."""
+    boundary = f"----GreatSageWhisper{int(time.time() * 1000)}"
+    fields = [
+        ("model", "whisper-large-v3-turbo"),
+        ("response_format", "json"),
+        ("prompt", WHISPER_PROMPT_HINT),
+    ]
+    parts: list[bytes] = []
+    for name, value in fields:
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n"
+            ).encode("utf-8")
+        )
+    safe_filename = re.sub(r'["\r\n]', "_", filename or "recording.webm")
+    parts.append(
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{safe_filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode("utf-8")
+    )
+    parts.append(audio_bytes)
+    parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(parts)
+
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/audio/transcriptions",
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {groq_api_key}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+        return json.loads(raw)
+
+
+@app.post("/transcribe")
+async def api_transcribe_audio(request: Request):
+    groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not groq_api_key:
+        return {"text": "", "error": "GROQ_API_KEY is not configured on the server."}
+
+    filename = "recording.webm"
+    content_type = "audio/webm"
+    audio_bytes = b""
+
+    try:
+        form = await request.form()
+        upload = form.get("file")
+        if upload is not None and hasattr(upload, "read"):
+            filename = getattr(upload, "filename", None) or "recording.webm"
+            content_type = getattr(upload, "content_type", None) or "audio/webm"
+            audio_bytes = await upload.read()
+    except Exception:
+        try:
+            raw_body = await request.body()
+            ct_hdr = request.headers.get("content-type", "")
+            filename, content_type, audio_bytes = _parse_multipart_audio_fallback(
+                ct_hdr, raw_body
+            )
+        except Exception as exc:
+            print(f"[Great Sage] /transcribe form parse error: {exc}")
+            return {"text": "", "error": "Failed to read uploaded audio payload."}
+
+    if not audio_bytes or len(audio_bytes) < 100:
+        return {"text": "", "error": "Audio recording is empty or too short."}
+    if len(audio_bytes) > TRANSCRIBE_MAX_BYTES:
+        return {"text": "", "error": "Audio file exceeds the 24 MB size limit."}
+
+    ext = os.path.splitext(filename.lower())[1]
+    if ext not in TRANSCRIBE_ALLOWED_EXTS:
+        if "mp4" in content_type or "m4a" in content_type:
+            filename = "recording.mp4"
+        elif "wav" in content_type:
+            filename = "recording.wav"
+        elif "ogg" in content_type:
+            filename = "recording.ogg"
+        elif "mpeg" in content_type or "mp3" in content_type:
+            filename = "recording.mp3"
+        else:
+            filename = "recording.webm"
+
+    print(f"[Great Sage] Invoking Voice of the World (/transcribe): {filename} ({len(audio_bytes)} bytes)")
+
+    try:
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(
+                    "https://api.groq.com/openai/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {groq_api_key}"},
+                    data={
+                        "model": "whisper-large-v3-turbo",
+                        "response_format": "json",
+                        "prompt": WHISPER_PROMPT_HINT,
+                    },
+                    files={"file": (filename, audio_bytes, content_type)},
+                )
+            if resp.status_code != 200:
+                detail = resp.text[:240].strip()
+                print(f"[Great Sage] Groq Whisper HTTP {resp.status_code}: {detail}")
+                return {
+                    "text": "",
+                    "error": f"Transcription service returned HTTP {resp.status_code}.",
+                }
+            data = resp.json()
+        except (ImportError, NameError):
+            data = await asyncio.to_thread(
+                _transcribe_via_urllib, groq_api_key, filename, content_type, audio_bytes
+            )
+        except httpx.HTTPError as exc:
+            print(f"[Great Sage] httpx Whisper error ({type(exc).__name__}), retrying via urllib")
+            data = await asyncio.to_thread(
+                _transcribe_via_urllib, groq_api_key, filename, content_type, audio_bytes
+            )
+
+        transcript = str(data.get("text", "") or "").strip()
+        return {"text": transcript}
+    except urllib.error.HTTPError as exc:
+        print(f"[Great Sage] Groq Whisper urllib HTTP {exc.code}")
+        return {
+            "text": "",
+            "error": f"Transcription service returned HTTP {exc.code}.",
+        }
+    except Exception as exc:
+        print(f"[Great Sage] /transcribe error ({type(exc).__name__}): {exc}")
+        return {"text": "", "error": f"Transcription failed: {type(exc).__name__}"}
 
 
 @app.post("/chat")

@@ -66,9 +66,10 @@ A lightweight 2-second `asyncio` background loop persisted in `tasks.json` that 
 | **Process Watcher** | `"watch process node.exe"` *(alerts when the process terminates)* |
 | **Manage Tasks** | `"list parallel tasks"` / `"active tasks"`, `"cancel task <id>"`, `"stop watching <target>"` |
 
-### 5. Chant Annulment & Python Voice Pipeline
+### 5. Voice of the World (`世界の言葉`), Chant Annulment & Voice Pipeline
+- **Voice of the World (`POST /transcribe`):** Clicking **Speak** (or pressing `Alt + S`) records microphone audio via `MediaRecorder` (`audio/webm` on Chrome/Edge/Android or `audio/mp4` on Safari/iOS) and uploads it to `POST /transcribe`, which forwards the audio to **Groq Whisper (`whisper-large-v3-turbo`)** with a domain-term prompt hint and a stdlib `urllib.request` fallback—automatically falling back to browser `SpeechRecognition` if `MediaRecorder` is unavailable.
 - **Offline Custom Wake Word (`vosk`):** Runs `vosk.Model(lang="en-us")` with a fast, low-CPU restricted grammar listening at your microphone's native sample rate (resampled to `16000 Hz` via `numpy.interp`) for **`"Great Sage"`**, **`"Hey Sage"`**, **`"Raphael"`**, or **`"Wisdom King"`**. Toggleable anytime from the system tray or chat (`"enable chant annulment"` / `"disable chant annulment"`).
-- **Silence-Aware Recording & Auto-Submit (`POST /listen`):** Captures audio via `sounddevice`, calibrates ambient noise, auto-stops after `1.25s` of silence, transcribes via **Groq Whisper (`whisper-large-v3-turbo`)** with instant **offline `vosk`** fallback, and auto-submits the transcribed prompt.
+- **Hands-Free Silence-Aware Capture (`POST /listen`):** Triggered automatically by Chant Annulment wake words via `sounddevice`, calibrating ambient noise, stopping after `1.25s` of silence, and transcribing via Groq Whisper with offline `vosk` fallback.
 - **Voice Resonance & Echo Lock:** Streams **Edge-TTS (`en-US-AriaNeural`)** through a Web Audio API `AnalyserNode` + stereo `ConvolverNode` reverb so the orb pulses in sync with her syllables, while locking the wake-word mic during thinking/speaking with a `1.2s` post-speech echo cooldown so she never interrupts herself.
 
 ### 6. Alteration (`能力改変`) — Instant Clipboard Refactoring & Formatting

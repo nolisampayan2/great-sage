@@ -1650,7 +1650,9 @@
               <span class="skill-jp">並列演算</span>
             </div>
             <p class="skill-desc">
-              Voice input (<strong>Speak</strong> / <strong>Alt + S</strong>),
+              <strong>Voice of the World (世界の言葉)</strong> via Groq Whisper
+              AI (<code>whisper-large-v3-turbo</code>) with browser speech
+              fallback (<strong>Speak</strong> / <strong>Alt + S</strong>),
               global HUD summon (<strong>Ctrl + Alt + G</strong>), background
               reminders/watchers, and persona evolution.
             </p>
@@ -1848,6 +1850,12 @@
       const AUTO_ALERTS_ENDPOINT = "http://127.0.0.1:8000/auto-alerts";
       const CHANT_MIC_STATE_ENDPOINT = "http://127.0.0.1:8000/chant/mic-state";
       const LISTEN_ENDPOINT = "http://127.0.0.1:8000/listen";
+      const TRANSCRIBE_ENDPOINT =
+        location.hostname === "127.0.0.1" ||
+        location.hostname === "localhost" ||
+        location.protocol === "file:"
+          ? "http://127.0.0.1:8000/transcribe"
+          : "/transcribe";
       const DEFAULT_EDGE_VOICE = "en-US-AriaNeural";
       const FALLBACK_VOICE_PRIORITY = [
         "google uk english female",
@@ -3222,10 +3230,233 @@
         }
       }
 
-      // Native Python Voice Input (/listen -> Groq Whisper with offline Vosk fallback)
+      // Voice of the World (MediaRecorder -> POST /transcribe via Groq Whisper, with SpeechRecognition fallback)
       let isListening = false;
+      let activeMediaRecorder = null;
+      let activeMediaStream = null;
+      let activeSpeechRecognition = null;
+
+      function pickSupportedAudioFormat() {
+        if (typeof MediaRecorder === "undefined") {
+          return { mimeType: "", filename: "recording.webm" };
+        }
+        const candidates = [
+          { mimeType: "audio/webm;codecs=opus", filename: "recording.webm" },
+          { mimeType: "audio/webm", filename: "recording.webm" },
+          { mimeType: "audio/mp4", filename: "recording.mp4" },
+          { mimeType: "audio/ogg;codecs=opus", filename: "recording.ogg" },
+        ];
+        for (const c of candidates) {
+          if (
+            typeof MediaRecorder.isTypeSupported === "function" &&
+            MediaRecorder.isTypeSupported(c.mimeType)
+          ) {
+            return c;
+          }
+        }
+        return { mimeType: "", filename: "recording.webm" };
+      }
+
+      function resetMicButtonUI() {
+        const micBtn = document.getElementById("micBtn");
+        if (micBtn) {
+          micBtn.classList.remove("listening");
+          micBtn.textContent = "🎙️ Speak";
+        }
+      }
+
+      function notifyChantMicBusy(active) {
+        if (!isDesktopHost) return;
+        fetch(CHANT_MIC_STATE_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ active: Boolean(active) }),
+        }).catch(() => {});
+      }
+
+      function startBrowserSpeechFallback() {
+        const SpeechRec =
+          window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          isListening = false;
+          resetMicButtonUI();
+          statusEl.textContent = "NOTICE. VOICE INPUT UNAVAILABLE IN THIS BROWSER.";
+          return;
+        }
+
+        const micBtn = document.getElementById("micBtn");
+        if (micBtn) {
+          micBtn.classList.add("listening");
+          micBtn.textContent = "⏹️ Stop";
+        }
+        statusEl.textContent = "NOTICE. LISTENING VIA VOICE OF THE WORLD...";
+
+        const rec = new SpeechRec();
+        activeSpeechRecognition = rec;
+        rec.lang = "en-US";
+        rec.interimResults = false;
+        rec.maxAlternatives = 1;
+
+        let transcript = "";
+        rec.onresult = (event) => {
+          transcript = String(event.results?.[0]?.[0]?.transcript || "").trim();
+        };
+        rec.onerror = () => {
+          transcript = "";
+        };
+        rec.onend = () => {
+          activeSpeechRecognition = null;
+          isListening = false;
+          resetMicButtonUI();
+          notifyChantMicBusy(false);
+          if (transcript) {
+            userInput.value = transcript;
+            sendMessage();
+          } else {
+            statusEl.textContent = getIdleStatusText();
+          }
+        };
+
+        try {
+          rec.start();
+        } catch (_) {
+          activeSpeechRecognition = null;
+          isListening = false;
+          resetMicButtonUI();
+          notifyChantMicBusy(false);
+          statusEl.textContent = getIdleStatusText();
+        }
+      }
 
       async function startListening() {
+        // Clicking Speak again while recording stops capture and triggers transcription
+        if (activeMediaRecorder && activeMediaRecorder.state === "recording") {
+          try {
+            activeMediaRecorder.stop();
+          } catch (_) {}
+          return;
+        }
+        if (activeSpeechRecognition) {
+          try {
+            activeSpeechRecognition.stop();
+          } catch (_) {}
+          return;
+        }
+        if (isListening) return;
+
+        isListening = true;
+        unlockAudioContext();
+        stopCurrentSpeech();
+        notifyChantMicBusy(true);
+
+        const canMediaRecord =
+          Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) &&
+          typeof MediaRecorder !== "undefined";
+
+        if (!canMediaRecord) {
+          startBrowserSpeechFallback();
+          return;
+        }
+
+        const micBtn = document.getElementById("micBtn");
+        let stream = null;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          activeMediaStream = stream;
+
+          const { mimeType, filename } = pickSupportedAudioFormat();
+          const recorder = mimeType
+            ? new MediaRecorder(stream, { mimeType })
+            : new MediaRecorder(stream);
+          activeMediaRecorder = recorder;
+
+          const chunks = [];
+          recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) chunks.push(e.data);
+          };
+
+          recorder.onstop = async () => {
+            activeMediaRecorder = null;
+            if (activeMediaStream) {
+              activeMediaStream.getTracks().forEach((t) => t.stop());
+              activeMediaStream = null;
+            }
+            notifyChantMicBusy(false);
+
+            const blobType =
+              mimeType || (chunks[0] && chunks[0].type) || "audio/webm";
+            const audioBlob = new Blob(chunks, { type: blobType });
+            const uploadName = blobType.includes("mp4")
+              ? "recording.mp4"
+              : blobType.includes("ogg")
+                ? "recording.ogg"
+                : filename;
+
+            if (audioBlob.size < 100) {
+              isListening = false;
+              resetMicButtonUI();
+              statusEl.textContent = getIdleStatusText();
+              return;
+            }
+
+            if (micBtn) {
+              micBtn.classList.remove("listening");
+              micBtn.textContent = "⏳ Transcribing...";
+            }
+            statusEl.textContent = "EXECUTING AUDITORY TRANSCRIPTION...";
+
+            let heardText = "";
+            let errText = "";
+            try {
+              const formData = new FormData();
+              formData.append("file", audioBlob, uploadName);
+              const res = await fetch(TRANSCRIBE_ENDPOINT, {
+                method: "POST",
+                body: formData,
+              });
+              if (res.ok) {
+                const data = await res.json();
+                heardText = String(data.text || "").trim();
+                errText = String(data.error || "").trim();
+              } else {
+                errText = `HTTP ${res.status}`;
+              }
+            } catch (_) {
+              errText = "Transcription endpoint unreachable.";
+            } finally {
+              isListening = false;
+              resetMicButtonUI();
+            }
+
+            if (heardText) {
+              userInput.value = heardText;
+              sendMessage();
+            } else if (errText) {
+              statusEl.textContent = `NOTICE. ${errText.toUpperCase()}`;
+            } else {
+              statusEl.textContent = getIdleStatusText();
+            }
+          };
+
+          if (micBtn) {
+            micBtn.classList.add("listening");
+            micBtn.textContent = "⏹️ Stop";
+          }
+          statusEl.textContent = "NOTICE. LISTENING VIA VOICE OF THE WORLD...";
+          recorder.start();
+        } catch (_) {
+          if (stream) {
+            stream.getTracks().forEach((t) => t.stop());
+            activeMediaStream = null;
+          }
+          activeMediaRecorder = null;
+          // Automatic fallback to browser SpeechRecognition
+          startBrowserSpeechFallback();
+        }
+      }
+
+      // Hands-free desktop Python voice capture (/listen) for Chant Annulment wake-word
+      async function startChantPythonListen() {
         if (isListening) return;
         isListening = true;
         unlockAudioContext();
@@ -3239,7 +3470,7 @@
         statusEl.textContent =
           currentPersona === "raphael"
             ? "REPORT. VOICE INPUT ACTIVE..."
-            : "NOTICE. LISTENING FOR VOICE INPUT...";
+            : "NOTICE. LISTENING VIA VOICE OF THE WORLD...";
 
         let heardText = "";
         try {
@@ -3252,10 +3483,7 @@
           heardText = "";
         } finally {
           isListening = false;
-          if (micBtn) {
-            micBtn.classList.remove("listening");
-            micBtn.textContent = "🎙️ Speak";
-          }
+          resetMicButtonUI();
         }
 
         if (heardText) {
@@ -3269,7 +3497,7 @@
       // Phase 3: Chant Annulment hands-free voice trigger (called by desktop.py on wake word)
       window.triggerChantAnnulment = function triggerChantAnnulment() {
         if (isListening || isThinking || isSpeaking) return;
-        startListening();
+        startChantPythonListen();
       };
 
       // Alt + S keyboard shortcut to start voice input anytime the HUD is focused
