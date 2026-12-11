@@ -3497,6 +3497,7 @@
       }
 
       const CIEL_FALLBACK_VOICE_PRIORITY = [
+        "microsoft emily",
         "microsoft ava",
         "microsoft jenny",
         "google us english",
@@ -3527,6 +3528,19 @@
         const pool = enVoices.length ? enVoices : voices;
 
         if (evolution === "ciel") {
+          const emily = pool.find((v) =>
+            v.name.toLowerCase().includes("microsoft emily"),
+          );
+          if (emily) return emily;
+
+          const ieFemale = pool.find(
+            (v) =>
+              /^en-ie\b/i.test(v.lang) &&
+              !/male\b/i.test(v.name) &&
+              !/connor/i.test(v.name),
+          );
+          if (ieFemale) return ieFemale;
+
           for (const pattern of CIEL_FALLBACK_VOICE_PRIORITY) {
             const match = pool.find((v) =>
               v.name.toLowerCase().includes(pattern),
@@ -3557,8 +3571,12 @@
             utter.lang = chosenVoice.lang;
           }
           if (evolution === "ciel") {
-            utter.pitch = 1.24;
-            utter.rate = 1.05;
+            const isEmilyOrIE =
+              chosenVoice &&
+              (chosenVoice.name.toLowerCase().includes("emily") ||
+                /^en-ie\b/i.test(chosenVoice.lang));
+            utter.pitch = isEmilyOrIE ? 1.1 : 1.18;
+            utter.rate = 1.06;
           } else {
             utter.pitch = 0.92;
             utter.rate = 0.96;

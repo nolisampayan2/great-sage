@@ -3667,9 +3667,9 @@ async def generate_tts(req: TTSRequest):
     evolution = normalize_persona(req.evolution)
 
     if evolution == "ciel":
-        primary_voice = "en-US-JennyNeural"
-        rate = "+6%"
-        pitch = "+18Hz"
+        primary_voice = "en-IE-EmilyNeural"
+        rate = "+7%"
+        pitch = "+8Hz"
     else:
         primary_voice = "en-US-AriaNeural"
         rate = "-5%"
@@ -3696,8 +3696,8 @@ async def generate_tts(req: TTSRequest):
                 fallback_comm = edge_tts.Communicate(
                     spoken_text,
                     "en-US-AriaNeural",
-                    rate="+6%",
-                    pitch="+18Hz",
+                    rate="+5%",
+                    pitch="+12Hz",
                 )
                 async for chunk in fallback_comm.stream():
                     if chunk["type"] == "audio":
