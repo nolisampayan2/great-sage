@@ -94,6 +94,12 @@ MAX_ARCHIVE_ENTRIES = 50
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MEMORY_FILE = os.path.join(BASE_DIR, "memory.json")
 TASKS_FILE = os.path.join(BASE_DIR, "tasks.json")
+STOMACH_FILE = (
+    "/tmp/stomach.json" if IS_VERCEL else os.path.join(BASE_DIR, "stomach.json")
+)
+MAX_STOMACH_SOURCES = 25
+MAX_STOMACH_CHUNKS = 400
+_IN_MEMORY_STOMACH: dict[str, Any] = {"sources": []}
 BEFORE_SCREEN_CAPTURE = None
 AFTER_SCREEN_CAPTURE = None
 SUMMON_WINDOW_CALLBACK = None
@@ -1651,6 +1657,428 @@ def save_archive(entries: list[dict[str, Any]]) -> None:
         print(f"[Great Sage] Archive write error ({type(exc).__name__}): {exc}")
 
 
+# ---------------------------------------------------------------------------
+# Predator / Stomach - Persistent Pure-Python Knowledge Vault
+# ---------------------------------------------------------------------------
+STOMACH_STOPWORDS = {
+    "the", "and", "for", "that", "this", "with", "from", "what", "how", "are",
+    "was", "were", "you", "your", "can", "about", "into", "have", "has", "had",
+    "not", "but", "all", "any", "its", "our", "they", "them", "will", "would",
+    "could", "should", "does", "did", "just", "more", "some", "than", "then",
+    "there", "their", "when", "where", "which", "who", "why", "please", "tell",
+    "explain", "give", "show", "make", "using", "used", "use",
+}
+
+
+def _get_stomach_path() -> str:
+    return "/tmp/stomach.json" if IS_VERCEL else os.path.join(BASE_DIR, "stomach.json")
+
+
+def load_stomach() -> dict[str, Any]:
+    """Load Predator Stomach vault safely (desktop JSON or Vercel /tmp + memory fallback)."""
+    path = _get_stomach_path()
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                raw = f.read().strip()
+            if raw:
+                data = json.loads(raw)
+                if isinstance(data, dict) and isinstance(data.get("sources"), list):
+                    valid_sources = [
+                        s
+                        for s in data["sources"]
+                        if isinstance(s, dict)
+                        and isinstance(s.get("chunks"), list)
+                        and s.get("title")
+                    ]
+                    result = {"sources": valid_sources}
+                    if IS_VERCEL:
+                        _IN_MEMORY_STOMACH["sources"] = list(valid_sources)
+                    return result
+        except Exception:
+            pass
+    if IS_VERCEL:
+        return {"sources": list(_IN_MEMORY_STOMACH.get("sources", []))}
+    return {"sources": []}
+
+
+def save_stomach(data: dict[str, Any]) -> None:
+    """Persist Predator Stomach vault with source (25) and total chunk (400) caps."""
+    sources = list(data.get("sources", [])) if isinstance(data, dict) else []
+
+    # Cap any single source to MAX_STOMACH_CHUNKS
+    for src in sources:
+        chunks = src.get("chunks", [])
+        if len(chunks) > MAX_STOMACH_CHUNKS:
+            src["chunks"] = chunks[:MAX_STOMACH_CHUNKS]
+
+    # Enforce max sources cap (keep newest)
+    if len(sources) > MAX_STOMACH_SOURCES:
+        sources = sources[-MAX_STOMACH_SOURCES:]
+
+    # Enforce max total chunks cap (drop oldest sources until <= 400 chunks)
+    total_chunks = sum(len(s.get("chunks", [])) for s in sources)
+    while len(sources) > 1 and total_chunks > MAX_STOMACH_CHUNKS:
+        removed = sources.pop(0)
+        total_chunks -= len(removed.get("chunks", []))
+
+    payload = {"sources": sources}
+    if IS_VERCEL:
+        _IN_MEMORY_STOMACH["sources"] = list(sources)
+
+    path = _get_stomach_path()
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        print(f"[Great Sage] Stomach write error ({type(exc).__name__}): {exc}")
+
+
+def _chunk_text(text: str, chunk_size: int = 800, overlap: int = 120) -> list[str]:
+    """Split text into overlapping chunks cleanly on paragraph/sentence boundaries."""
+    normalized = re.sub(r"\r\n?", "\n", (text or "")).strip()
+    normalized = re.sub(r"\n{3,}", "\n\n", normalized)
+    if not normalized:
+        return []
+    if len(normalized) <= chunk_size:
+        return [normalized]
+
+    # Break into paragraph -> sentence units
+    units: list[str] = []
+    for para in normalized.split("\n\n"):
+        para = para.strip()
+        if not para:
+            continue
+        if len(para) <= chunk_size:
+            units.append(para)
+        else:
+            sentences = re.split(r"(?<=[.!?])\s+", para)
+            for sent in sentences:
+                sent = sent.strip()
+                if not sent:
+                    continue
+                if len(sent) <= chunk_size:
+                    units.append(sent)
+                else:
+                    # Hard-split extra-long unbroken lines/code
+                    step = max(1, chunk_size - overlap)
+                    for start in range(0, len(sent), step):
+                        piece = sent[start : start + chunk_size].strip()
+                        if piece:
+                            units.append(piece)
+
+    chunks: list[str] = []
+    current = ""
+    for unit in units:
+        if not current:
+            current = unit
+            continue
+        candidate = f"{current}\n\n{unit}" if len(unit) > 160 else f"{current} {unit}"
+        if len(candidate) <= chunk_size:
+            current = candidate
+        else:
+            chunks.append(current.strip())
+            if overlap > 0 and len(current) > overlap:
+                tail = current[-overlap:]
+                space_idx = tail.find(" ")
+                if 0 < space_idx < len(tail) - 10:
+                    tail = tail[space_idx + 1 :]
+                current = f"{tail.strip()} {unit}".strip()
+                if len(current) > chunk_size:
+                    current = unit
+            else:
+                current = unit
+
+    if current.strip():
+        chunks.append(current.strip())
+
+    return chunks
+
+
+def _derive_url_title(url: str) -> str:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    m_wiki = WIKI_PATH_RE.match(parsed.path or "")
+    if m_wiki:
+        return unquote(m_wiki.group(1)).replace("_", " ").strip()
+    path_parts = [p for p in (parsed.path or "").split("/") if p]
+    if path_parts:
+        slug = unquote(path_parts[-1]).replace("-", " ").replace("_", " ").strip()
+        if slug and len(slug) <= 60:
+            return f"{host}: {slug}"
+    return host or url
+
+
+def _extract_text_from_attachment_for_predator(
+    attachment: Attachment,
+) -> tuple[str, Optional[str]]:
+    filename = (attachment.filename or "document").strip() or "document"
+    mime = (attachment.mime_type or "").lower().strip()
+    ext = os.path.splitext(filename.lower())[1]
+
+    raw_b64 = attachment.data or ""
+    if "," in raw_b64 and raw_b64.startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+    try:
+        raw_bytes = base64.b64decode(raw_b64, validate=False)
+    except Exception:
+        return "", "Notice. Predation failed. Uploaded file data is malformed."
+
+    if mime == "application/pdf" or ext == ".pdf":
+        try:
+            reader = PdfReader(io.BytesIO(raw_bytes))
+            pages = [
+                (p.extract_text() or "").strip()
+                for p in reader.pages
+                if (p.extract_text() or "").strip()
+            ]
+            full_text = "\n\n".join(pages).strip()
+            if not full_text:
+                return "", "Notice. Predation failed. No extractable text detected in this PDF."
+            return full_text, None
+        except Exception as exc:
+            print(f"[Great Sage] Predator PDF parse error ({type(exc).__name__}): {exc}")
+            return "", "Notice. Predation failed. The PDF document could not be parsed."
+
+    is_text_mime = mime.startswith("text/") or mime in {
+        "application/json",
+        "application/javascript",
+        "application/xml",
+    }
+    if is_text_mime or ext in TEXT_FILE_EXTENSIONS:
+        decoded = raw_bytes.decode("utf-8", errors="replace").strip()
+        if not decoded:
+            return "", f"Notice. Predation failed. '{filename}' contains no text."
+        return decoded, None
+
+    return (
+        "",
+        f"Notice. Predation failed. '{filename}' is not a supported text, code, or PDF target.",
+    )
+
+
+def store_predator_source(
+    source_id: str, title: str, kind: str, raw_text: str
+) -> tuple[int, str]:
+    chunks = _chunk_text(raw_text, chunk_size=800, overlap=120)
+    if not chunks:
+        return 0, title
+
+    vault = load_stomach()
+    sources = vault.get("sources", [])
+    norm_id = source_id.strip().lower()
+    sources = [s for s in sources if str(s.get("id", "")).strip().lower() != norm_id]
+
+    sources.append(
+        {
+            "id": source_id.strip(),
+            "title": title.strip(),
+            "kind": kind,
+            "created_at": date.today().isoformat(),
+            "chunks": chunks,
+        }
+    )
+    save_stomach({"sources": sources})
+    return len(chunks), title.strip()
+
+
+def retrieve_stomach_context(query: str, top_k: int = 3) -> list[dict[str, Any]]:
+    """Pure-Python keyword overlap + title-boost retriever over Stomach chunks."""
+    tokens = [
+        tok
+        for tok in re.findall(r"[a-z0-9]{3,}", (query or "").lower())
+        if tok not in STOMACH_STOPWORDS
+    ]
+    if not tokens:
+        return []
+
+    vault = load_stomach()
+    sources = vault.get("sources", [])
+    if not sources:
+        return []
+
+    unique_tokens = set(tokens)
+    scored: list[tuple[float, dict[str, Any]]] = []
+
+    for src in sources:
+        title = str(src.get("title", "Unknown"))
+        src_id = str(src.get("id", ""))
+        title_lower = f"{title} {src_id}".lower()
+        title_boost = sum(3.0 for tok in unique_tokens if tok in title_lower)
+
+        for chunk in src.get("chunks", []):
+            chunk_lower = chunk.lower()
+            overlap_score = 0.0
+            matched_terms = 0
+            for tok in unique_tokens:
+                cnt = chunk_lower.count(tok)
+                if cnt > 0:
+                    matched_terms += 1
+                    overlap_score += min(cnt, 5)
+            if overlap_score <= 0 and title_boost <= 0:
+                continue
+            total_score = overlap_score + (matched_terms * 1.5) + title_boost
+            if total_score > 0:
+                scored.append(
+                    (
+                        total_score,
+                        {
+                            "title": title,
+                            "source_id": src_id,
+                            "chunk": chunk,
+                            "score": total_score,
+                        },
+                    )
+                )
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [item[1] for item in scored[:top_k]]
+
+
+async def handle_predator_command(
+    text: str, active_attachment: Optional[Attachment], persona: str = "sage"
+) -> Optional[dict[str, Any]]:
+    raw = (text or "").strip()
+    cleaned = re.sub(r"[.!?]+$", "", raw).strip()
+    lower = cleaned.lower()
+    prefix = "Report." if persona == "raphael" else "Notice."
+
+    # 1. /stomach | stomach | list stomach
+    if not active_attachment and lower in (
+        "/stomach",
+        "stomach",
+        "list stomach",
+        "show stomach",
+        "check stomach",
+    ):
+        vault = load_stomach()
+        sources = vault.get("sources", [])
+        if not sources:
+            return make_assistant_reply(
+                f"{prefix} Stomach currently holds no isolated sources."
+            )
+        total_chunks = sum(len(s.get("chunks", [])) for s in sources)
+        lines = [
+            f"{prefix} Isolated knowledge sources inside Stomach ({len(sources)}/{MAX_STOMACH_SOURCES} sources, {total_chunks}/{MAX_STOMACH_CHUNKS} chunks):",
+            "",
+            "| Source | Type | Chunks | Saved |",
+            "| --- | --- | --- | --- |",
+        ]
+        for src in sources:
+            t = str(src.get("title", "Untitled")).replace("|", "/")
+            k = str(src.get("kind", "note"))
+            c = len(src.get("chunks", []))
+            d = str(src.get("created_at", ""))
+            lines.append(f"| {t} | {k} | {c} | {d} |")
+        return make_assistant_reply("\n".join(lines))
+
+    # 2. /purge-stomach | purge stomach
+    if not active_attachment and lower in (
+        "/purge-stomach",
+        "purge stomach",
+        "clear stomach",
+        "wipe stomach",
+    ):
+        save_stomach({"sources": []})
+        print("[Great Sage] Predator Stomach purged.")
+        return make_assistant_reply(
+            f"{prefix} All isolated sources inside Stomach have been purged."
+        )
+
+    # 3. /digest <keyword> | digest <keyword>
+    m_digest = (
+        None
+        if active_attachment
+        else re.match(r"^/?digest\s+(.+)$", cleaned, re.IGNORECASE)
+    )
+    if m_digest:
+        keyword = m_digest.group(1).strip()
+        kw_lower = keyword.lower()
+        vault = load_stomach()
+        sources = vault.get("sources", [])
+        kept = [
+            s
+            for s in sources
+            if kw_lower not in str(s.get("title", "")).lower()
+            and kw_lower not in str(s.get("id", "")).lower()
+        ]
+        removed_count = len(sources) - len(kept)
+        if removed_count == 0:
+            return make_assistant_reply(
+                f"{prefix} No isolated sources matching '{keyword}' were found in Stomach."
+            )
+        save_stomach({"sources": kept})
+        print(f"[Great Sage] Predator digested {removed_count} source(s) matching '{keyword}'.")
+        return make_assistant_reply(
+            f"{prefix} Digestion complete. Removed {removed_count} source(s) matching '{keyword}' from Stomach."
+        )
+
+    # 4. devour / /devour (File Upload, URL, or Inline Notes)
+    m_devour = re.match(r"^/?devour(?:\s+([\s\S]*))?$", raw, re.IGNORECASE)
+    if not m_devour:
+        return None
+
+    arg = (m_devour.group(1) or "").strip()
+
+    # Mode A: File Upload Predation
+    if active_attachment is not None:
+        extracted_text, err_msg = _extract_text_from_attachment_for_predator(
+            active_attachment
+        )
+        if err_msg:
+            return make_assistant_reply(err_msg)
+        title = arg if arg else (active_attachment.filename or "Uploaded Document")
+        count, saved_title = store_predator_source(
+            active_attachment.filename or title, title, "file", extracted_text
+        )
+        print(f"[Great Sage] Predator devoured file '{saved_title}' ({count} chunks).")
+        return make_assistant_reply(
+            f"{prefix} Predation complete. '{saved_title}' isolated inside Stomach ({count} chunks)."
+        )
+
+    # Mode B: URL Predation (devour https://...)
+    url_match = re.search(r"https?://[^\s<>\"']+", arg, re.IGNORECASE)
+    if url_match:
+        target_url = url_match.group(0).rstrip(".,);]")
+        print(f"[Great Sage] Invoking Predator (URL): {target_url}")
+        page_text, url_err = await fetch_webpage_text(target_url, max_chars=40000)
+        if url_err:
+            return make_assistant_reply(url_err)
+        if not page_text or not page_text.strip():
+            return make_assistant_reply(
+                f"{prefix} Predation failed. No readable text could be extracted from that URL."
+            )
+        title = _derive_url_title(target_url)
+        count, saved_title = store_predator_source(target_url, title, "url", page_text)
+        print(f"[Great Sage] Predator devoured URL '{saved_title}' ({count} chunks).")
+        return make_assistant_reply(
+            f"{prefix} Predation complete. '{saved_title}' isolated inside Stomach ({count} chunks)."
+        )
+
+    # Mode C: Inline Notes Predation (devour Title | pasted text)
+    if "|" in arg:
+        raw_title, raw_body = arg.split("|", 1)
+        title = raw_title.strip() or "Field Notes"
+        note_body = raw_body.strip()
+        if not note_body:
+            return make_assistant_reply(
+                f"{prefix} Predation failed. Provide content after '|' to isolate inside Stomach."
+            )
+        count, saved_title = store_predator_source(
+            f"note:{title.lower()}", title, "note", note_body
+        )
+        print(f"[Great Sage] Predator devoured note '{saved_title}' ({count} chunks).")
+        return make_assistant_reply(
+            f"{prefix} Predation complete. '{saved_title}' isolated inside Stomach ({count} chunks)."
+        )
+
+    return make_assistant_reply(
+        f"{prefix} Specify a URL (`devour https://...`), attach a PDF/code/text file with `devour`, or use `devour Title | your notes`."
+    )
+
+
 def add_archive_entry(fact: str) -> tuple[bool, str]:
     """Add a fact to memory.json (case-insensitive dedupe, capped at 50 entries)."""
     clean_fact = re.sub(r"\s+", " ", fact).strip()
@@ -2487,6 +2915,13 @@ async def chat(req: ChatRequest):
     vision_only = False
     active_attachment = req.attachment
 
+    # Predator / Stomach commands (supports both file-attached and text-only devour/management)
+    predator_reply = await handle_predator_command(
+        get_latest_user_text(messages), active_attachment, persona=persona
+    )
+    if predator_reply is not None:
+        return predator_reply
+
     # Direct Archive, Command & Live Screen Appraisal skills (when no file attachment is present)
     if not active_attachment:
         latest_user_text = get_latest_user_text(messages)
@@ -2578,6 +3013,23 @@ async def chat(req: ChatRequest):
         }
         mem_insert_idx = 1 if messages and messages[0].get("role") == "system" else 0
         messages.insert(mem_insert_idx, archive_system_msg)
+
+    # Predator / Stomach — Automatic Knowledge Vault Context Retrieval
+    stomach_hits = retrieve_stomach_context(get_latest_user_text(messages), top_k=3)
+    if stomach_hits:
+        stomach_blocks = "\n\n".join(
+            f"[Stomach Source: {hit['title']}]\n{hit['chunk']}" for hit in stomach_hits
+        )
+        stomach_system_msg = {
+            "role": "system",
+            "content": (
+                "Predator Stomach — Isolated Knowledge Vault Context:\n"
+                f"{stomach_blocks}\n\n"
+                "Instructions: Reference these isolated source excerpts accurately when relevant to the user's question."
+            ),
+        }
+        stomach_insert_idx = 1 if messages and messages[0].get("role") == "system" else 0
+        messages.insert(stomach_insert_idx, stomach_system_msg)
 
     # All of Creation — Pasted URL Reader (when no attachment is present)
     pasted_url = (

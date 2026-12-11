@@ -87,7 +87,15 @@ Autonomous Windows desktop background watcher (automatically disabled on Vercel 
 - **Crash Traceback Clipboard Watcher (every 3s):** Hashes new clipboard text with SHA-256 to avoid duplicate alerts, detects code exceptions (`Traceback (most recent call last):`, `SyntaxError:`, `ReferenceError:`, `TypeError:`, `UnhandledRuntimeError`, `Exception:`), and offers one-click **Fix / Analyze** or **Dismiss**.
 - **Commands:** `"/auto-mode on"`, `"/auto-mode off"`, `"auto mode"`.
 
-### 8. All of Creation, Appraisal, Archive & Command
+### 8. Predator / Stomach (`捕食者`) — Persistent Knowledge Vault
+Lightweight pure-Python chunking (`800`-char overlapping chunks) and keyword-overlap retrieval vault persisted to `stomach.json` locally (or `/tmp/stomach.json` + in-memory fallback on Vercel), capped at `25` sources and `400` total chunks:
+- **URL Predation:** `"devour https://en.wikipedia.org/wiki/FastAPI"` — fetches, chunks, and isolates webpage text.
+- **File Upload Predation:** Attach a PDF, code, or text file and send `"devour"` or `"/devour"` to isolate it under its filename.
+- **Inline Notes Predation:** `"devour Title | pasted study notes or code snippets"` — chunks and stores notes directly.
+- **Automatic Context Retrieval:** Normal chat queries automatically score stored chunks by keyword overlap + source title boost and inject up to the top 3 matching `[Stomach Source: ...]` excerpts into the LLM prompt.
+- **Management Commands:** `"/stomach"` (list isolated sources & capacity), `"/digest <keyword>"` (remove matching sources), `"/purge-stomach"` (clear all sources).
+
+### 9. All of Creation, Appraisal, Archive & Command
 | Skill | Capabilities & Example Commands |
 | --- | --- |
 | **All of Creation** *(Live Web Search & URL Reader)* | Async `ddgs` search triggered automatically by live-info keywords (`latest`, `news`, `weather`, `today`, `price`, `score`, `2026`, etc.) or explicitly via `/search <query>`, plus direct webpage reading and summarization whenever you paste an external `http://` or `https://` URL. |
