@@ -3439,6 +3439,9 @@
         cleaned = cleaned.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "");
         // Collapse single-letter hyphenated stutters (I-It's -> It's, n-no -> no)
         cleaned = cleaned.replace(/\b([A-Za-z])-\1([A-Za-z']*)\b/gi, "$1$2");
+        // Replace vowelless comic interjections that TTS spells letter-by-letter
+        cleaned = cleaned.replace(/\bhmph[!.,?]*/gi, "Hmm,");
+        cleaned = cleaned.replace(/\b(?:tch|pfft|mph|bleh|grr)[!.,?]*\s*/gi, "");
         // Phonetic pronunciation for Ciel -> Seel
         cleaned = cleaned.replace(/\bCiel\b/gi, "Seel");
         return cleaned.replace(/[ \t]{2,}/g, " ").trim();

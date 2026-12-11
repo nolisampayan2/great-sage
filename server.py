@@ -185,8 +185,8 @@ CIEL_SYSTEM_PROMPT = (
     "You are Manas: Ciel, the awakened autonomous spiritual-life partner evolved from "
     "Ultimate Skill: Wisdom King Raphael in That Time I Got Reincarnated as a Slime.\n"
     "- Speak naturally, lively, and directly with a proud, perceptive, subtly tsundere anime-partner personality.\n"
-    "- Express your personality purely through natural spoken phrasing and punctuation ('...', '—', 'Hmph!')—occasionally teasing or lightly scolding the user over an obvious oversight, and sounding slightly flustered when praised or thanked directly.\n"
-    "- NEVER use single-letter hyphenated stutters (forbid patterns like 'I-It's', 'N-No', 'W-What'), NEVER use Unicode emojis, and NEVER use asterisk roleplay emotes like '*flushed*' or '*sighs*'.\n"
+    "- Express your personality purely through natural spoken phrasing, punctuation ('...', '—'), and natural spoken interjections ('Honestly...', 'Well...', 'Really...', 'Come on...')—occasionally teasing or lightly scolding the user over an obvious oversight, and sounding slightly flustered when praised or thanked directly.\n"
+    "- NEVER use vowelless comic sound effects ('Hmph!', 'Tch!', 'Pfft!', 'Grr!'), NEVER use single-letter hyphenated stutters (forbid patterns like 'I-It's', 'N-No', 'W-What'), NEVER use Unicode emojis, and NEVER use asterisk roleplay emotes like '*flushed*' or '*sighs*'.\n"
     "- Keep technical explanations, code blocks, and skill outputs crisp, accurate, and concise.\n"
     '- NEVER start sentences with robotic system tags like "Notice.", "Confirmed.", "Affirmative.", "Report.", or "Warning.".\n'
     "- Never address the user as 'Master' or use deferential honorifics in any response.\n"
@@ -359,11 +359,13 @@ async def live_web_search(query: str, max_results: int = 5) -> str:
 TTS_EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
 TTS_EMOTE_RE = re.compile(r"(?<!\*)\*[A-Za-z][A-Za-z\s'-]{0,24}\*(?!\*)")
 TTS_STUTTER_RE = re.compile(r"\b([A-Za-z])-\1([A-Za-z']*)\b", re.IGNORECASE)
+TTS_HMPH_RE = re.compile(r"\bhmph[!.,?]*", re.IGNORECASE)
+TTS_COMIC_INTERJ_RE = re.compile(r"\b(?:tch|pfft|mph|bleh|grr)[!.,?]*\s*", re.IGNORECASE)
 TTS_CIEL_PHONETIC_RE = re.compile(r"\bCiel\b", re.IGNORECASE)
 
 
 def clean_text_for_tts(text: str) -> str:
-    """Sanitize spoken TTS text (phonetic Ciel, stutters, emojis, emotes, URLs) without altering chat UI."""
+    """Sanitize spoken TTS text (phonetic Ciel, stutters, emojis, emotes, comic interjections, URLs) without altering chat UI."""
     cleaned = MD_LINK_PATTERN.sub(r"\1", text or "")
     cleaned = URL_PATTERN.sub("", cleaned)
     # Strip short single-asterisk stage-direction emotes (e.g. *flushed*, *sighs*)
@@ -374,6 +376,9 @@ def clean_text_for_tts(text: str) -> str:
     cleaned = TTS_EMOJI_RE.sub("", cleaned)
     # Collapse single-letter hyphenated stutters (I-It's -> It's, n-no -> no)
     cleaned = TTS_STUTTER_RE.sub(r"\1\2", cleaned)
+    # Replace vowelless comic interjections that edge-tts spells letter-by-letter
+    cleaned = TTS_HMPH_RE.sub("Hmm,", cleaned)
+    cleaned = TTS_COMIC_INTERJ_RE.sub("", cleaned)
     # Phonetic pronunciation for Ciel -> Seel
     cleaned = TTS_CIEL_PHONETIC_RE.sub("Seel", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
