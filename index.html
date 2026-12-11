@@ -1173,7 +1173,7 @@
       /* Sleek Glass Pill HUD Input Bar */
       .input-bar {
         position: relative;
-        z-index: 5;
+        z-index: 25;
         flex-shrink: 0;
         width: 100%;
         max-width: 680px;
@@ -1190,6 +1190,129 @@
           border-color 0.25s ease,
           box-shadow 0.25s ease,
           background 0.25s ease;
+      }
+
+      /* Slash-Command Autocomplete Popup */
+      .slash-command-menu {
+        --sc-bg: rgba(5, 16, 22, 0.94);
+        --sc-border: rgba(103, 232, 249, 0.38);
+        --sc-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), 0 0 22px rgba(16, 185, 129, 0.16);
+        --sc-cmd: #67e8f9;
+        --sc-cmd-bg: rgba(103, 232, 249, 0.12);
+        --sc-active-bg: rgba(103, 232, 249, 0.14);
+        --sc-active-border: rgba(103, 232, 249, 0.45);
+        position: absolute;
+        bottom: calc(100% + 10px);
+        left: 0;
+        right: 0;
+        z-index: 50;
+        max-height: 240px;
+        overflow-y: auto;
+        padding: 6px;
+        border-radius: 14px;
+        background: var(--sc-bg);
+        border: 1px solid var(--sc-border);
+        box-shadow: var(--sc-shadow);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        scrollbar-width: thin;
+        scrollbar-color: var(--sc-border) transparent;
+      }
+      .slash-command-menu[hidden] {
+        display: none;
+      }
+      body[data-persona="raphael"] .slash-command-menu {
+        --sc-bg: rgba(15, 8, 20, 0.95);
+        --sc-border: rgba(245, 200, 76, 0.42);
+        --sc-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 24px rgba(245, 200, 76, 0.18);
+        --sc-cmd: #f5c84c;
+        --sc-cmd-bg: rgba(245, 200, 76, 0.12);
+        --sc-active-bg: rgba(245, 200, 76, 0.16);
+        --sc-active-border: rgba(245, 200, 76, 0.5);
+      }
+      body.theme-ciel .slash-command-menu {
+        --sc-bg: rgba(18, 10, 24, 0.95);
+        --sc-border: rgba(244, 63, 94, 0.48);
+        --sc-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 24px rgba(244, 63, 94, 0.22);
+        --sc-cmd: #f6c85f;
+        --sc-cmd-bg: rgba(244, 63, 94, 0.16);
+        --sc-active-bg: rgba(244, 63, 94, 0.2);
+        --sc-active-border: rgba(246, 200, 95, 0.56);
+      }
+      .slash-cmd-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        width: 100%;
+        padding: 8px 10px;
+        border-radius: 9px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #f1f5f9;
+        text-align: left;
+        cursor: pointer;
+        transition: background 0.14s ease, border-color 0.14s ease;
+      }
+      .slash-cmd-row.active,
+      .slash-cmd-row:hover {
+        background: var(--sc-active-bg);
+        border-color: var(--sc-active-border);
+      }
+      .slash-cmd-main {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        min-width: 0;
+        flex: 1;
+        flex-wrap: wrap;
+      }
+      .slash-cmd-name {
+        font-family:
+          "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: var(--sc-cmd);
+        background: var(--sc-cmd-bg);
+        padding: 2px 7px;
+        border-radius: 6px;
+        white-space: nowrap;
+      }
+      .slash-cmd-args {
+        font-family:
+          "Cascadia Code", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+        font-size: 0.72rem;
+        color: rgba(148, 163, 184, 0.85);
+        white-space: nowrap;
+      }
+      .slash-cmd-desc {
+        font-size: 0.78rem;
+        color: rgba(226, 232, 240, 0.84);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .slash-cmd-badge {
+        flex-shrink: 0;
+        font-size: 0.6rem;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: rgba(245, 200, 76, 0.14);
+        border: 1px solid rgba(245, 200, 76, 0.42);
+        color: #fde68a;
+      }
+      @media (max-width: 640px) {
+        .slash-command-menu {
+          max-height: 200px;
+        }
+        .slash-cmd-desc {
+          white-space: normal;
+          flex-basis: 100%;
+          font-size: 0.74rem;
+        }
       }
       .input-bar:focus-within {
         border-color: rgba(103, 232, 249, 0.72);
@@ -2026,7 +2149,14 @@
     <div class="context-preview" id="contextPreview" hidden></div>
     <div class="attachment-preview" id="attachmentPreview" hidden></div>
 
-    <div class="input-bar">
+    <div class="input-bar" id="inputBar">
+      <div
+        class="slash-command-menu"
+        id="slashCommandMenu"
+        role="listbox"
+        aria-label="Slash commands"
+        hidden
+      ></div>
       <input
         id="fileInput"
         type="file"
@@ -2064,7 +2194,7 @@
         id="userInput"
         type="text"
         placeholder="Ask Great Sage anything..."
-        onkeydown="if (event.key === 'Enter') sendMessage();"
+        autocomplete="off"
       />
       <button onclick="sendMessage()">Send</button>
     </div>
@@ -3496,6 +3626,7 @@
             normalizedCmd === "evolve" ||
             normalizedCmd === "/evolve" ||
             normalizedCmd === "evolve to raphael" ||
+            normalizedCmd === "evolve to wisdom king raphael" ||
             normalizedCmd === "awaken raphael" ||
             normalizedCmd === "wisdom king raphael"
           ) {
@@ -3903,6 +4034,342 @@
           startListening();
         }
       });
+
+      // Slash-Command Autocomplete Popup (`/` Command Palette)
+      const SLASH_COMMANDS = [
+        {
+          command: "/devour",
+          argsHint: "<url | Title | notes>",
+          description: "Isolate a webpage, file, or notes into Predator Stomach",
+          insertText: "/devour",
+          autoSend: false,
+          desktopOnly: false,
+        },
+        {
+          command: "/digest",
+          argsHint: "<url or keyword>",
+          description: "Digest or remove matching entries in Predator Stomach",
+          insertText: "/digest",
+          autoSend: false,
+          desktopOnly: false,
+        },
+        {
+          command: "/stomach",
+          argsHint: "",
+          description: "Inspect stored items in Predator Stomach",
+          insertText: "/stomach",
+          autoSend: true,
+          desktopOnly: false,
+        },
+        {
+          command: "/purge-stomach",
+          argsHint: "",
+          description: "Clear all digested entries from Stomach",
+          insertText: "/purge-stomach",
+          autoSend: true,
+          desktopOnly: false,
+        },
+        {
+          command: "/synthesize",
+          argsHint: "<url1> <url2>",
+          description: "Merge up to 4 URLs or snippets into one unified summary",
+          insertText: "/synthesize",
+          autoSend: false,
+          desktopOnly: false,
+        },
+        {
+          command: "/separate",
+          argsHint: "<text or log>",
+          description: "Split a long log, guide, or script into modular steps",
+          insertText: "/separate",
+          autoSend: false,
+          desktopOnly: false,
+        },
+        {
+          command: "/scan-repo",
+          argsHint: "[subpath]",
+          description: "Map local workspace files for repo-aware coding help",
+          insertText: "/scan-repo",
+          autoSend: true,
+          desktopOnly: true,
+        },
+        {
+          command: "/clear-repo",
+          argsHint: "",
+          description: "Unload scanned repository context",
+          insertText: "/clear-repo",
+          autoSend: true,
+          desktopOnly: true,
+        },
+        {
+          command: "/ciel",
+          argsHint: "",
+          description: "Awaken Manas: Ciel (3rd Evolution)",
+          insertText: "Evolve to Ciel",
+          autoSend: true,
+          desktopOnly: false,
+        },
+        {
+          command: "/raphael",
+          argsHint: "",
+          description: "Evolve to Wisdom King Raphael",
+          insertText: "Evolve to Wisdom King Raphael",
+          autoSend: true,
+          desktopOnly: false,
+        },
+        {
+          command: "/sage",
+          argsHint: "",
+          description: "Revert to Great Sage",
+          insertText: "Revert to Great Sage",
+          autoSend: true,
+          desktopOnly: false,
+        },
+        {
+          command: "/search",
+          argsHint: "<query>",
+          description: "Live web search via All of Creation",
+          insertText: "/search",
+          autoSend: false,
+          desktopOnly: false,
+        },
+        {
+          command: "/screen",
+          argsHint: "",
+          description: "Capture and appraise your live desktop screen",
+          insertText: "/screen",
+          autoSend: true,
+          desktopOnly: true,
+        },
+        {
+          command: "/remember",
+          argsHint: "<fact>",
+          description: "Save a personal fact to Archive memory",
+          insertText: "/remember",
+          autoSend: false,
+          desktopOnly: false,
+        },
+        {
+          command: "/memories",
+          argsHint: "",
+          description: "List all facts stored in Archive memory",
+          insertText: "/memories",
+          autoSend: true,
+          desktopOnly: false,
+        },
+        {
+          command: "/forget",
+          argsHint: "<keyword>",
+          description: "Erase matching facts from Archive memory",
+          insertText: "/forget",
+          autoSend: false,
+          desktopOnly: false,
+        },
+        {
+          command: "/clear-archive",
+          argsHint: "",
+          description: "Purge all entries in Archive memory",
+          insertText: "/clear-archive",
+          autoSend: true,
+          desktopOnly: false,
+        },
+        {
+          command: "/status",
+          argsHint: "",
+          description: "Check CPU, RAM, disk, and battery diagnostics",
+          insertText: "/status",
+          autoSend: true,
+          desktopOnly: true,
+        },
+        {
+          command: "/timer",
+          argsHint: "<duration> [label]",
+          description: "Start a spoken countdown timer (e.g. /timer 5m coffee)",
+          insertText: "/timer",
+          autoSend: false,
+          desktopOnly: false,
+        },
+        {
+          command: "/cancel-timers",
+          argsHint: "",
+          description: "Cancel all active countdown timers",
+          insertText: "/cancel-timers",
+          autoSend: true,
+          desktopOnly: false,
+        },
+        {
+          command: "/auto-mode",
+          argsHint: "on | off",
+          description: "Toggle Independent Counsel background watcher",
+          insertText: "/auto-mode",
+          autoSend: false,
+          desktopOnly: true,
+        },
+      ];
+
+      (function initSlashCommandPalette() {
+        const menuEl = document.getElementById("slashCommandMenu");
+        const inputBarEl = document.getElementById("inputBar");
+        if (!menuEl || !userInput) return;
+
+        const isRemoteWebDemo =
+          typeof IS_WEB_DEMO !== "undefined"
+            ? Boolean(IS_WEB_DEMO)
+            : location.hostname !== "127.0.0.1" &&
+              location.hostname !== "localhost" &&
+              location.protocol !== "file:";
+
+        let filteredCommands = [];
+        let activeIndex = 0;
+
+        function closeSlashMenu() {
+          menuEl.hidden = true;
+          menuEl.innerHTML = "";
+          filteredCommands = [];
+          activeIndex = 0;
+        }
+
+        function applySlashCommand(item) {
+          if (!item) return;
+          closeSlashMenu();
+          if (item.autoSend) {
+            userInput.value = item.insertText;
+            sendMessage(item.insertText);
+          } else {
+            userInput.value = item.insertText + " ";
+            userInput.focus();
+            const len = userInput.value.length;
+            userInput.setSelectionRange(len, len);
+          }
+        }
+
+        function highlightRow(idx) {
+          const rows = menuEl.querySelectorAll(".slash-cmd-row");
+          if (!rows.length) return;
+          activeIndex = ((idx % rows.length) + rows.length) % rows.length;
+          rows.forEach((row, i) => {
+            const isActive = i === activeIndex;
+            row.classList.toggle("active", isActive);
+            row.setAttribute("aria-selected", isActive ? "true" : "false");
+            if (isActive) {
+              row.scrollIntoView({ block: "nearest" });
+            }
+          });
+        }
+
+        function renderSlashMenu(matches) {
+          filteredCommands = matches;
+          activeIndex = 0;
+          if (!matches.length) {
+            closeSlashMenu();
+            return;
+          }
+
+          menuEl.innerHTML = "";
+          matches.forEach((item, idx) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "slash-cmd-row" + (idx === 0 ? " active" : "");
+            btn.setAttribute("role", "option");
+            btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+
+            const main = document.createElement("div");
+            main.className = "slash-cmd-main";
+
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "slash-cmd-name";
+            nameSpan.textContent = item.command;
+            main.appendChild(nameSpan);
+
+            if (item.argsHint) {
+              const argsSpan = document.createElement("span");
+              argsSpan.className = "slash-cmd-args";
+              argsSpan.textContent = item.argsHint;
+              main.appendChild(argsSpan);
+            }
+
+            const descSpan = document.createElement("span");
+            descSpan.className = "slash-cmd-desc";
+            descSpan.textContent = item.description;
+            main.appendChild(descSpan);
+
+            btn.appendChild(main);
+
+            if (isRemoteWebDemo && item.desktopOnly) {
+              const badge = document.createElement("span");
+              badge.className = "slash-cmd-badge";
+              badge.textContent = "DESKTOP ONLY";
+              btn.appendChild(badge);
+            }
+
+            btn.addEventListener("mouseenter", () => highlightRow(idx));
+            btn.addEventListener("mousedown", (e) => {
+              e.preventDefault();
+              applySlashCommand(item);
+            });
+            menuEl.appendChild(btn);
+          });
+
+          menuEl.hidden = false;
+        }
+
+        function updateSlashMenuFromInput() {
+          const val = userInput.value;
+          if (!val.startsWith("/") || /\s/.test(val)) {
+            closeSlashMenu();
+            return;
+          }
+          const query = val.slice(1).toLowerCase();
+          const matches = SLASH_COMMANDS.filter((item) => {
+            if (!query) return true;
+            const cmdName = item.command.slice(1).toLowerCase();
+            return (
+              cmdName.startsWith(query) ||
+              cmdName.includes(query) ||
+              item.description.toLowerCase().includes(query)
+            );
+          });
+          renderSlashMenu(matches);
+        }
+
+        userInput.addEventListener("input", updateSlashMenuFromInput);
+
+        userInput.addEventListener("keydown", (e) => {
+          const isOpen = !menuEl.hidden && filteredCommands.length > 0;
+          if (isOpen) {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              highlightRow(activeIndex + 1);
+              return;
+            }
+            if (e.key === "ArrowUp") {
+              e.preventDefault();
+              highlightRow(activeIndex - 1);
+              return;
+            }
+            if (e.key === "Tab" || e.key === "Enter") {
+              e.preventDefault();
+              applySlashCommand(filteredCommands[activeIndex]);
+              return;
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              closeSlashMenu();
+              return;
+            }
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            sendMessage();
+          }
+        });
+
+        document.addEventListener("click", (e) => {
+          if (menuEl.hidden) return;
+          if (inputBarEl && !inputBarEl.contains(e.target)) {
+            closeSlashMenu();
+          }
+        });
+      })();
 
       // Phase 3: Lightweight Parallel Processing alert polling (every 4s while visible)
       let isPollingAlerts = false;
