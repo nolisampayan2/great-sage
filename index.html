@@ -2134,6 +2134,32 @@
           <div class="skill-card">
             <div class="skill-card-head">
               <span class="skill-head-left">
+                <span class="skill-name">Spatial Motion</span>
+                <span class="skill-tier">ULTIMATE</span>
+              </span>
+              <span class="skill-jp">空間移動</span>
+            </div>
+            <p class="skill-desc">
+              Teleport directly to bookmarked Chrome URLs (works everywhere), VS
+              Code workspaces, or File Explorer folders (<code>/warp</code> —
+              local folders are desktop-only).
+            </p>
+            <div class="skill-chips">
+              <button type="button" class="skill-chip" data-cmd="/warp list">
+                /warp list
+              </button>
+              <button type="button" class="skill-chip" data-cmd="/warp add ">
+                /warp add &lt;alias&gt; &lt;target&gt;
+              </button>
+              <button type="button" class="skill-chip" data-cmd="/warp ">
+                /warp &lt;alias&gt;
+              </button>
+            </div>
+          </div>
+
+          <div class="skill-card">
+            <div class="skill-card-head">
+              <span class="skill-head-left">
                 <span class="skill-name">Manas: Ciel</span>
                 <span class="skill-tier">MANAS</span>
               </span>
@@ -2336,6 +2362,13 @@
         location.protocol === "file:"
           ? "http://127.0.0.1:8000/transcribe"
           : "/transcribe";
+      const WARP_ENDPOINT =
+        location.hostname === "127.0.0.1" ||
+        location.hostname === "localhost" ||
+        location.protocol === "file:"
+          ? "http://127.0.0.1:8000/warp"
+          : "/warp";
+      const WARP_STORAGE_KEY = "great_sage_warps";
       const DEFAULT_EDGE_VOICE = "en-US-AriaNeural";
       const FALLBACK_VOICE_PRIORITY = [
         "google uk english female",
@@ -3941,6 +3974,349 @@
         updateTimerHud();
       }
 
+      // Spatial Motion (/warp) — Bookmarked URLs, VS Code Workspaces & Explorer Folders
+      function isRemoteWebDemoHost() {
+        return typeof IS_WEB_DEMO !== "undefined"
+          ? Boolean(IS_WEB_DEMO)
+          : location.hostname !== "127.0.0.1" &&
+              location.hostname !== "localhost" &&
+              location.protocol !== "file:";
+      }
+
+      function normalizeWarpTargetClient(raw) {
+        const cleaned = String(raw || "")
+          .trim()
+          .replace(/^["']|["']$/g, "");
+        if (!cleaned) return "";
+        if (/^https?:\/\//i.test(cleaned)) return cleaned;
+        if (
+          /^[A-Za-z]:[/\\]/.test(cleaned) ||
+          /^([/\\]|\.{1,2}[/\\])/.test(cleaned)
+        ) {
+          return cleaned;
+        }
+        if (/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?::\d+)?(?:\/[^\s]*)?$/.test(cleaned)) {
+          return "https://" + cleaned;
+        }
+        return cleaned;
+      }
+
+      function loadLocalWarps() {
+        try {
+          const raw = localStorage.getItem(WARP_STORAGE_KEY);
+          if (!raw) return {};
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === "object" ? parsed : {};
+        } catch (_) {
+          return {};
+        }
+      }
+
+      function saveLocalWarps(map) {
+        try {
+          localStorage.setItem(WARP_STORAGE_KEY, JSON.stringify(map || {}));
+        } catch (_) {}
+      }
+
+      function formatWarpReply(sageText, cielText) {
+        return getActiveEvolution() === "ciel" ? cielText : sageText;
+      }
+
+      function postWarpToChat(userText, replyText) {
+        appendMessage("user", userText);
+        messages.push({ role: "user", content: userText });
+        messages.push({ role: "assistant", content: replyText });
+        appendMessage("ai", replyText);
+        if (voiceEnabled) {
+          speak(replyText);
+        } else {
+          orb.classList.remove("active");
+          statusEl.textContent = getIdleStatusText();
+        }
+      }
+
+      async function handleSpatialMotionCommand(originalUserText, warpCommandText) {
+        const remoteDemo = isRemoteWebDemoHost();
+        const body = warpCommandText.replace(/^\/warp\b/i, "").trim();
+        const localWarps = loadLocalWarps();
+
+        if (!body) {
+          postWarpToChat(
+            originalUserText,
+            formatWarpReply(
+              "Notice. Specify a Spatial Motion target: `/warp add <alias> <url|path>`, `/warp <alias> [dir]`, `/warp list`, or `/warp remove <alias>`.",
+              "Tell me where you want to warp—try `/warp add <alias> <url or path>`, `/warp <alias>`, or `/warp list`.",
+            ),
+          );
+          return;
+        }
+
+        const tokens = body.split(/\s+/);
+        const sub = (tokens[0] || "").toLowerCase();
+
+        // 1. /warp add <alias> <target>
+        if (sub === "add") {
+          const alias = (tokens[1] || "").toLowerCase().trim();
+          const rawTarget = body
+            .replace(/^add\s+\S+\s*/i, "")
+            .trim();
+          const target = normalizeWarpTargetClient(rawTarget);
+          if (!alias || !target) {
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                "Notice. Usage: `/warp add <alias> <url or local path>`.",
+                "Honestly, give me both an alias and a destination—like `/warp add docs https://fastapi.tiangolo.com`.",
+              ),
+            );
+            return;
+          }
+
+          localWarps[alias] = target;
+          saveLocalWarps(localWarps);
+
+          if (!remoteDemo) {
+            try {
+              const res = await fetch(WARP_ENDPOINT, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "add", alias, target }),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                if (data && data.warps) {
+                  saveLocalWarps({ ...localWarps, ...data.warps });
+                }
+              }
+            } catch (_) {}
+          }
+
+          postWarpToChat(
+            originalUserText,
+            formatWarpReply(
+              `Confirmed. Spatial Motion coordinate '${alias}' locked to \`${target}\`.`,
+              `Coordinate '${alias}' is locked to \`${target}\`. Just say the word whenever you want to jump there.`,
+            ),
+          );
+          return;
+        }
+
+        // 2. /warp remove <alias>
+        if (sub === "remove" || sub === "delete" || sub === "rm") {
+          const alias = (tokens[1] || "").toLowerCase().trim();
+          if (!alias) {
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                "Notice. Specify an alias to remove: `/warp remove <alias>`.",
+                "Which coordinate should I erase? Give me `/warp remove <alias>`.",
+              ),
+            );
+            return;
+          }
+          let existed = Object.prototype.hasOwnProperty.call(localWarps, alias);
+          if (existed) {
+            delete localWarps[alias];
+            saveLocalWarps(localWarps);
+          }
+
+          if (!remoteDemo) {
+            try {
+              const res = await fetch(WARP_ENDPOINT, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "remove", alias }),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                if (data.status === "removed") existed = true;
+              }
+            } catch (_) {}
+          }
+
+          postWarpToChat(
+            originalUserText,
+            existed
+              ? formatWarpReply(
+                  `Confirmed. Spatial Motion coordinate '${alias}' erased.`,
+                  `All clean—I erased the '${alias}' warp coordinate for you.`,
+                )
+              : formatWarpReply(
+                  `Notice. No Spatial Motion coordinate named '${alias}' was found.`,
+                  `Really, there isn't any coordinate named '${alias}' saved yet.`,
+                ),
+          );
+          return;
+        }
+
+        // 3. /warp list
+        if (sub === "list" || sub === "ls") {
+          let merged = { ...localWarps };
+          if (!remoteDemo) {
+            try {
+              const res = await fetch(WARP_ENDPOINT, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "list" }),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                if (data && data.warps && typeof data.warps === "object") {
+                  merged = { ...merged, ...data.warps };
+                  saveLocalWarps(merged);
+                }
+              }
+            } catch (_) {}
+          }
+
+          const entries = Object.entries(merged).sort((a, b) =>
+            a[0].localeCompare(b[0]),
+          );
+          if (!entries.length) {
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                "Notice. No Spatial Motion coordinates are currently registered. Use `/warp add <alias> <url or path>`.",
+                "You haven't bookmarked any warp points yet—use `/warp add <alias> <url or path>` to save your first one.",
+              ),
+            );
+            return;
+          }
+
+          const lines = entries.map(([k, v]) => `- **${k}:** \`${v}\``).join("\n");
+          postWarpToChat(
+            originalUserText,
+            formatWarpReply(
+              `Confirmed. Registered Spatial Motion coordinates (${entries.length}):\n${lines}`,
+              `Here are your ${entries.length} saved warp coordinates:\n${lines}`,
+            ),
+          );
+          return;
+        }
+
+        // 4. /warp <alias> [dir|explorer]
+        let mode = "code";
+        let aliasTokens = [...tokens];
+        const lastTok = (aliasTokens[aliasTokens.length - 1] || "").toLowerCase();
+        if (
+          aliasTokens.length >= 2 &&
+          (lastTok === "dir" || lastTok === "explorer" || lastTok === "folder")
+        ) {
+          mode = "dir";
+          aliasTokens.pop();
+        }
+        const alias = aliasTokens.join(" ").toLowerCase().trim();
+        const localTarget = localWarps[alias];
+
+        // Immediate synchronous window.open for cached URLs so Chrome never blocks popups
+        if (localTarget && /^https?:\/\//i.test(localTarget)) {
+          window.open(localTarget, "_blank", "noopener,noreferrer");
+          postWarpToChat(
+            originalUserText,
+            formatWarpReply(
+              `Confirmed. Executing Spatial Motion to **${alias}** (\`${localTarget}\`).`,
+              `Opening **${alias}** in a new tab right now—don't get lost out there.`,
+            ),
+          );
+          return;
+        }
+
+        // Local path in Web Demo mode -> DESKTOP ONLY notice
+        if (remoteDemo) {
+          if (localTarget) {
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                `Notice. Local folder warping for '${alias}' is DESKTOP ONLY. Run the Windows Desktop app to launch local VS Code workspaces or Explorer folders.`,
+                `Local folder warping for '${alias}' is desktop-only, so I can't open Windows folders from Web Demo mode—URL warps work here anytime though!`,
+              ),
+            );
+          } else {
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                `Notice. Unknown Spatial Motion alias '${alias}'. Register it with \`/warp add ${alias} <url>\`.`,
+                `I don't have '${alias}' saved yet. Add it with \`/warp add ${alias} <url>\` and I'll jump straight there next time.`,
+              ),
+            );
+          }
+          return;
+        }
+
+        // Desktop backend launch via POST /warp (action: "go")
+        try {
+          const res = await fetch(WARP_ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "go", alias, mode }),
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          if (data.status === "url" && data.url) {
+            localWarps[alias] = data.url;
+            saveLocalWarps(localWarps);
+            window.open(data.url, "_blank", "noopener,noreferrer");
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                `Confirmed. Executing Spatial Motion to **${alias}** (\`${data.url}\`).`,
+                `Opening **${alias}** in Chrome right now—easy as that.`,
+              ),
+            );
+            return;
+          }
+          if (data.status === "launched") {
+            const appLabel =
+              data.mode === "explorer" ? "File Explorer" : "VS Code";
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                `Confirmed. Spatial Motion complete—opened **${alias}** in ${appLabel} (\`${data.path}\`).`,
+                `Spatial Motion complete! I opened **${alias}** in ${appLabel} for you—let's get to work.`,
+              ),
+            );
+            return;
+          }
+          if (data.status === "missing_path") {
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                `Notice. Target path for '${alias}' no longer exists on disk: \`${data.path}\`.`,
+                `Well, that's awkward—the folder for '${alias}' (\`${data.path}\`) doesn't exist on your drive anymore.`,
+              ),
+            );
+            return;
+          }
+          if (data.status === "desktop_only") {
+            postWarpToChat(
+              originalUserText,
+              formatWarpReply(
+                "Notice. Local folder warping is DESKTOP ONLY.",
+                "Local folder warping is desktop-only—save a web URL with `/warp add` if you want to teleport in Web Demo mode.",
+              ),
+            );
+            return;
+          }
+          postWarpToChat(
+            originalUserText,
+            formatWarpReply(
+              `Notice. No Spatial Motion coordinate found for '${alias}'. Use \`/warp add ${alias} <url or path>\`.`,
+              `I don't see '${alias}' in your warp list yet. Save it with \`/warp add ${alias} <url or path>\` first!`,
+            ),
+          );
+        } catch (err) {
+          postWarpToChat(
+            originalUserText,
+            formatWarpReply(
+              `Notice. Spatial Motion failed: ${err.message}`,
+              `Something interrupted the warp sequence: ${err.message}`,
+            ),
+          );
+        }
+      }
+
       async function sendMessage(textOverride) {
         const rawText = (textOverride ?? userInput.value).trim();
         const activeAttachment = pendingAttachment;
@@ -3987,6 +4363,25 @@
             normalizedCmd === "/revert"
           ) {
             revertToGreatSage(text);
+            return;
+          }
+        }
+
+        // Intercept Spatial Motion (/warp) & natural-language warp voice commands before /chat
+        if (!activeAttachment) {
+          if (/^\/warp(?:\s|$)/i.test(text)) {
+            await handleSpatialMotionCommand(text, text);
+            return;
+          }
+          const nlWarpMatch = text
+            .replace(/[.!?]+$/g, "")
+            .trim()
+            .match(/^(?:ciel,?\s*)?(?:warp\s+to|teleport\s+to|open\s+workspace)\s+(.+)$/i);
+          if (nlWarpMatch) {
+            await handleSpatialMotionCommand(
+              text,
+              `/warp ${nlWarpMatch[1].trim()}`,
+            );
             return;
           }
         }
@@ -4393,6 +4788,14 @@
 
       // Slash-Command Autocomplete Popup (`/` Command Palette)
       const SLASH_COMMANDS = [
+        {
+          command: "/warp",
+          argsHint: "<alias | add | list | remove>",
+          description: "Open a saved URL in Chrome, project in VS Code, or folder in Explorer",
+          insertText: "/warp",
+          autoSend: false,
+          desktopOnly: false,
+        },
         {
           command: "/devour",
           argsHint: "<url | Title | notes>",

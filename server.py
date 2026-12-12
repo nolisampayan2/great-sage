@@ -101,6 +101,7 @@ MAX_STOMACH_SOURCES = 25
 MAX_STOMACH_CHUNKS = 400
 _IN_MEMORY_STOMACH: dict[str, Any] = {"sources": []}
 REPO_CONTEXT_FILE = os.path.join(BASE_DIR, "repo_context.json")
+WARP_POINTS_FILE = os.path.join(BASE_DIR, "warp_points.json")
 REPO_CONTEXT_CACHE: dict[str, Any] = {}
 REPO_IGNORE_DIRS = {
     ".git", "__pycache__", "node_modules", ".venv", "venv",
@@ -300,6 +301,13 @@ class ChantToggleRequest(BaseModel):
 
 class ChantMicStateRequest(BaseModel):
     active: bool
+
+
+class WarpRequest(BaseModel):
+    action: str = "list"  # "add", "remove", "list", "go"
+    alias: Optional[str] = None
+    target: Optional[str] = None
+    mode: str = "code"  # "code" (VS Code) or "dir" / "explorer" (File Explorer)
 
 
 def extract_search_query(messages: list[dict[str, Any]]) -> tuple[str | None, bool]:
@@ -2948,6 +2956,129 @@ async def summon_window():
         except Exception as exc:
             print(f"[Great Sage] Summon callback error ({type(exc).__name__}): {exc}")
     return {"status": "summoned"}
+
+
+# ---------------------------------------------------------------------------
+# Spatial Motion (/warp) — Bookmarked URLs, VS Code Workspaces & Folders
+# ---------------------------------------------------------------------------
+BARE_DOMAIN_RE = re.compile(
+    r"^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?::\d+)?(?:/[^\s]*)?$"
+)
+
+
+def _normalize_warp_target(raw_target: str) -> str:
+    cleaned = (raw_target or "").strip().strip('"').strip("'")
+    if not cleaned:
+        return ""
+    if re.match(r"^https?://", cleaned, re.IGNORECASE):
+        return cleaned
+    # Do not treat Windows drive paths (C:\...) or absolute/relative slash paths as domains
+    if re.match(r"^[A-Za-z]:[/\\]", cleaned) or cleaned.startswith(("/", "\\", "./", ".\\", "../", "..\\")):
+        return cleaned
+    if BARE_DOMAIN_RE.match(cleaned):
+        return f"https://{cleaned}"
+    return cleaned
+
+
+def _load_warp_points() -> dict[str, str]:
+    if IS_VERCEL:
+        return {}
+    if not os.path.exists(WARP_POINTS_FILE):
+        try:
+            with open(WARP_POINTS_FILE, "w", encoding="utf-8") as f:
+                json.dump({}, f, indent=2)
+        except Exception:
+            pass
+        return {}
+    try:
+        with open(WARP_POINTS_FILE, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw:
+            return {}
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            return {}
+        return {
+            str(k).strip().lower(): str(v).strip()
+            for k, v in data.items()
+            if str(k).strip() and str(v).strip()
+        }
+    except Exception:
+        return {}
+
+
+def _save_warp_points(points: dict[str, str]) -> None:
+    if IS_VERCEL:
+        return
+    try:
+        with open(WARP_POINTS_FILE, "w", encoding="utf-8") as f:
+            json.dump(points, f, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        print(f"[Great Sage] warp_points write error ({type(exc).__name__}): {exc}")
+
+
+@app.post("/warp")
+async def api_spatial_motion_warp(req: WarpRequest):
+    if IS_VERCEL:
+        return {"status": "desktop_only"}
+
+    action = (req.action or "list").strip().lower()
+    alias = (req.alias or "").strip().lower()
+    points = _load_warp_points()
+
+    if action == "list":
+        return {"status": "ok", "warps": points}
+
+    if action == "add":
+        target = _normalize_warp_target(req.target or "")
+        if not alias or not target:
+            return {"status": "error", "error": "Both alias and target are required."}
+        points[alias] = target
+        _save_warp_points(points)
+        print(f"[Great Sage] Spatial Motion coordinate registered: {alias} -> {target}")
+        return {"status": "added", "alias": alias, "target": target, "warps": points}
+
+    if action == "remove":
+        if not alias:
+            return {"status": "error", "error": "Alias is required."}
+        if alias in points:
+            del points[alias]
+            _save_warp_points(points)
+            print(f"[Great Sage] Spatial Motion coordinate removed: {alias}")
+            return {"status": "removed", "alias": alias, "warps": points}
+        return {"status": "not_found", "alias": alias, "warps": points}
+
+    if action == "go":
+        if not alias or alias not in points:
+            return {"status": "not_found", "alias": alias}
+        target = points[alias]
+        if re.match(r"^https?://", target, re.IGNORECASE):
+            print(f"[Great Sage] Spatial Motion URL warp: {alias} -> {target}")
+            return {"status": "url", "alias": alias, "url": target}
+
+        if not os.path.exists(target):
+            return {"status": "missing_path", "alias": alias, "path": target}
+
+        mode = (req.mode or "code").strip().lower()
+        try:
+            if mode in ("dir", "explorer"):
+                os.startfile(target)
+                launch_mode = "explorer"
+            else:
+                subprocess.Popen(["code", target], shell=True)
+                launch_mode = "code"
+            print(f"[Great Sage] Spatial Motion launched ({launch_mode}): {alias} -> {target}")
+            return {
+                "status": "launched",
+                "alias": alias,
+                "mode": launch_mode,
+                "path": target,
+            }
+        except Exception as exc:
+            print(f"[Great Sage] Spatial Motion launch error ({type(exc).__name__}): {exc}")
+            return {"status": "error", "error": str(exc)}
+
+    return {"status": "error", "error": f"Unknown warp action: {action}"}
 
 
 @app.get("/context")
