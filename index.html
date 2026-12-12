@@ -3469,9 +3469,15 @@
 
       function cleanTextForSpeech(text) {
         let cleaned = String(text || "");
+        // Replace fenced code blocks first so raw code syntax never reaches TTS
+        cleaned = cleaned.replace(/```[\s\S]*?```/g, " Check the code block on screen. ");
+        // Unwrap inline code spans cleanly
+        cleaned = cleaned.replace(/`([^`]*)`/g, "$1");
+        // Strip Markdown heading markers at line starts
+        cleaned = cleaned.replace(/^\s*#{1,6}\s+/gm, "");
         // Strip short single-asterisk roleplay emotes like *flushed*, *sighs*
         cleaned = cleaned.replace(/(?<!\*)\*[A-Za-z][A-Za-z\s'-]{0,24}\*(?!\*)/g, "");
-        // Strip remaining markdown symbols
+        // Strip bold/italic and remaining markdown symbols
         cleaned = cleaned.replace(/[*_#`]+/g, "");
         // Strip Unicode emojis, pictographs, and variation selectors
         cleaned = cleaned.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "");
@@ -3599,19 +3605,11 @@
       ];
 
       function getActiveEvolution() {
-        if (
-          document.body.classList.contains("theme-ciel") ||
-          currentPersona === "ciel"
-        ) {
-          return "ciel";
-        }
-        if (
-          document.body.classList.contains("theme-raphael") ||
-          currentPersona === "raphael"
-        ) {
-          return "raphael";
-        }
-        return "sage";
+        return document.body.classList.contains("theme-ciel")
+          ? "ciel"
+          : document.body.classList.contains("theme-raphael")
+            ? "raphael"
+            : "sage";
       }
 
       function pickFallbackVoiceForEvolution(evolution) {
@@ -4354,6 +4352,7 @@
           if (
             normalizedCmd === "evolve" ||
             normalizedCmd === "/evolve" ||
+            normalizedCmd === "/raphael" ||
             normalizedCmd === "evolve to raphael" ||
             normalizedCmd === "evolve to wisdom king raphael" ||
             normalizedCmd === "awaken raphael" ||
@@ -4365,7 +4364,8 @@
           if (
             normalizedCmd === "revert to great sage" ||
             normalizedCmd === "return to great sage" ||
-            normalizedCmd === "/revert"
+            normalizedCmd === "/revert" ||
+            normalizedCmd === "/sage"
           ) {
             revertToGreatSage(text);
             return;
@@ -4449,13 +4449,14 @@
         try {
           // Hide Thought Acceleration pill right as the prompt consumes it
           renderCapturedContextPill(0);
+          const activeEvolution = getActiveEvolution();
           const requestBody = attachmentPayload
             ? {
                 messages: messages,
                 attachment: attachmentPayload,
-                persona: currentPersona,
+                persona: activeEvolution,
               }
-            : { messages: messages, persona: currentPersona };
+            : { messages: messages, persona: activeEvolution };
 
           const res = await fetch(CHAT_ENDPOINT, {
             method: "POST",

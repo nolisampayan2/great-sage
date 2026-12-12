@@ -364,6 +364,9 @@ async def live_web_search(query: str, max_results: int = 5) -> str:
     return "\n".join(lines)
 
 
+TTS_FENCED_CODE_RE = re.compile(r"```[\s\S]*?```")
+TTS_INLINE_CODE_RE = re.compile(r"`([^`]*)`")
+TTS_HEADING_RE = re.compile(r"^\s*#{1,6}\s+", re.MULTILINE)
 TTS_EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]")
 TTS_EMOTE_RE = re.compile(r"(?<!\*)\*[A-Za-z][A-Za-z\s'-]{0,24}\*(?!\*)")
 TTS_STUTTER_RE = re.compile(r"\b([A-Za-z])-\1([A-Za-z']*)\b", re.IGNORECASE)
@@ -373,12 +376,19 @@ TTS_CIEL_PHONETIC_RE = re.compile(r"\bCiel\b", re.IGNORECASE)
 
 
 def clean_text_for_tts(text: str) -> str:
-    """Sanitize spoken TTS text (phonetic Ciel, stutters, emojis, emotes, comic interjections, URLs) without altering chat UI."""
-    cleaned = MD_LINK_PATTERN.sub(r"\1", text or "")
+    """Sanitize spoken TTS text (code blocks, markdown, phonetic Ciel, stutters, emojis, emotes, comic interjections, URLs) without altering chat UI."""
+    cleaned = text or ""
+    # Replace fenced code blocks first so raw code syntax never reaches edge-tts
+    cleaned = TTS_FENCED_CODE_RE.sub(" Check the code block on screen. ", cleaned)
+    # Unwrap inline code spans cleanly
+    cleaned = TTS_INLINE_CODE_RE.sub(r"\1", cleaned)
+    # Strip Markdown heading markers at line starts
+    cleaned = TTS_HEADING_RE.sub("", cleaned)
+    cleaned = MD_LINK_PATTERN.sub(r"\1", cleaned)
     cleaned = URL_PATTERN.sub("", cleaned)
     # Strip short single-asterisk stage-direction emotes (e.g. *flushed*, *sighs*)
     cleaned = TTS_EMOTE_RE.sub("", cleaned)
-    # Strip remaining markdown punctuation
+    # Strip bold/italic and remaining markdown symbols
     cleaned = re.sub(r"[*_#`]+", "", cleaned)
     # Remove Unicode emojis / pictographs / variation selectors
     cleaned = TTS_EMOJI_RE.sub("", cleaned)
@@ -3832,33 +3842,49 @@ async def generate_tts(req: TTSRequest):
 
     async def audio_stream():
         yielded_any = False
-        try:
-            communicate = edge_tts.Communicate(
-                spoken_text,
-                primary_voice,
-                rate=rate,
-                pitch=pitch,
-            )
-            async for chunk in communicate.stream():
-                if chunk["type"] == "audio":
-                    yielded_any = True
-                    yield chunk["data"]
-        except Exception as exc:
-            if evolution == "ciel" and not yielded_any:
-                print(
-                    f"[Great Sage] Ciel TTS fallback ({primary_voice} failed: {type(exc).__name__}); retrying with en-US-AriaNeural"
-                )
-                fallback_comm = edge_tts.Communicate(
+        max_attempts = 2 if evolution == "ciel" else 1
+        last_exc = None
+
+        for attempt in range(1, max_attempts + 1):
+            try:
+                communicate = edge_tts.Communicate(
                     spoken_text,
-                    "en-US-AriaNeural",
-                    rate="+10%",
-                    pitch="+14Hz",
+                    primary_voice,
+                    rate=rate,
+                    pitch=pitch,
                 )
-                async for chunk in fallback_comm.stream():
+                async for chunk in communicate.stream():
                     if chunk["type"] == "audio":
+                        yielded_any = True
                         yield chunk["data"]
-            else:
-                raise
+                return
+            except Exception as exc:
+                last_exc = exc
+                if yielded_any:
+                    raise
+                if evolution == "ciel" and attempt < max_attempts:
+                    print(
+                        f"[TTS Retry] {primary_voice} failed on attempt {attempt} ({type(exc).__name__}: {exc}); retrying once..."
+                    )
+                    await asyncio.sleep(0.25)
+                    continue
+                break
+
+        if evolution == "ciel" and not yielded_any:
+            print(
+                f"[TTS Fallback] {primary_voice} failed after {max_attempts} attempts ({type(last_exc).__name__}: {last_exc}); falling back to en-US-AriaNeural"
+            )
+            fallback_comm = edge_tts.Communicate(
+                spoken_text,
+                "en-US-AriaNeural",
+                rate="+10%",
+                pitch="+14Hz",
+            )
+            async for chunk in fallback_comm.stream():
+                if chunk["type"] == "audio":
+                    yield chunk["data"]
+        elif last_exc is not None:
+            raise last_exc
 
     return StreamingResponse(audio_stream(), media_type="audio/mpeg")
 
