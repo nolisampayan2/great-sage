@@ -169,6 +169,8 @@
         isolation: isolate;
         transform: scale(1.55);
         transform-origin: center center;
+        transform-style: preserve-3d;
+        backface-visibility: visible;
         will-change: transform;
         transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
       }
@@ -181,7 +183,10 @@
         left: 50%;
         width: 320px;
         height: 320px;
-        transform: translate(-50%, -50%);
+        transform: translate(-50%, -50%) translateZ(0);
+        transform-style: preserve-3d;
+        backface-visibility: visible;
+        will-change: transform;
         pointer-events: none;
       }
       .orb-canvas-back {
@@ -5660,12 +5665,15 @@
           filled: i % 3 === 0,
         }));
 
-        // 3D tilted gyroscope ring definitions for Great Sage mode
+        // 3D tilted gyroscope ring definitions for Great Sage mode (independent accumulated phases)
         const gyroRings = [
-          { rx: 102, ry: 44, baseTilt: -0.45, spinSpeed: 0.75, tiltFreq: 0.55, width: 7.5, alpha: 0.92 },
-          { rx: 106, ry: 52, baseTilt: 0.58, spinSpeed: -0.92, tiltFreq: 0.7, width: 6.5, alpha: 0.88 },
-          { rx: 94, ry: 34, baseTilt: 1.38, spinSpeed: 1.18, tiltFreq: 0.45, width: 4.2, alpha: 0.72 },
+          { rx: 102, ry: 44, baseTilt: -0.45, rotAngle: -0.45, spinSpeed: 0.75, tiltPhase: 0.0, tiltFreq: 0.55, width: 7.5, alpha: 0.92 },
+          { rx: 106, ry: 52, baseTilt: 0.58, rotAngle: 0.58, spinSpeed: -0.92, tiltPhase: 1.4, tiltFreq: 0.7, width: 6.5, alpha: 0.88 },
+          { rx: 94, ry: 34, baseTilt: 1.38, rotAngle: 1.38, spinSpeed: 1.18, tiltPhase: 2.8, tiltFreq: 0.45, width: 4.2, alpha: 0.72 },
         ];
+        let sageHexAngle = 0;
+        let sageBeamPhaseSharp = 0;
+        let sageBeamPhaseSoft = 0;
 
         // Ambient aura particles behind the rings (persona-aware tinting)
         const raphaelKeys = ["gold", "amber", "crimson", "gold", "crimson", "starlight"];
@@ -5766,6 +5774,10 @@
           angleOuter = (angleOuter - 7.5 * speedMult * dt) % 360;
           angleInner = (angleInner - 17 * speedMult * dt) % 360;
           angleBeams = (angleBeams + 0.14 * speedMult * dt) % (Math.PI * 2);
+          // Unwrapped/modulo-safe accumulated phases for Great Sage (zero wrap seams)
+          sageHexAngle -= 11 * 0.8 * (Math.PI / 180) * speedMult * dt;
+          sageBeamPhaseSharp += 0.14 * 0.9 * speedMult * dt;
+          sageBeamPhaseSoft -= 0.14 * 0.5 * speedMult * dt;
 
           // Core pulse accelerates smoothly with activity and resonates (+0% to +12%) with voice
           const pulseFreq = (1.6 + activity * 5.2 + evolutionSpinBoost * 0.6) * (reduced ? 0.25 : 1);
@@ -5774,31 +5786,33 @@
           const baseCoreScale = 1 + pulseWave * (0.025 + activity * 0.05);
           const coreScale = baseCoreScale * (1 + vLevel * 0.12);
 
-          // Apply GPU transforms to Raphael SVG layers
-          ringOuterEl.style.transform = `rotate(${angleOuter.toFixed(3)}deg)`;
-          ringRunesEl.style.transform = `rotate(${angleRunes.toFixed(3)}deg)`;
-          ringInnerEl.style.transform = `rotate(${angleInner.toFixed(3)}deg)`;
-          coreGroupEl.style.transform = `scale(${coreScale.toFixed(4)})`;
-          if (dodecActiveHaloEl) {
-            dodecActiveHaloEl.style.opacity = Math.min(
-              1,
-              0.22 +
-                activity * 0.52 +
-                vLevel * 0.45 +
-                pulseWave * (0.06 + activity * 0.1),
-            ).toFixed(3);
-          }
-          if (orbSvgEl) {
-            const glowBlur = (4 + vLevel * 20).toFixed(1);
-            const glowAlpha = (0.14 + vLevel * 0.68).toFixed(3);
-            const glowRgb =
-              isRaphael && (activity > 0.35 || vLevel > 0.15)
-                ? "245, 168, 76"
-                : "255, 214, 102";
-            const nextFilter = `drop-shadow(0 0 ${glowBlur}px rgba(${glowRgb}, ${glowAlpha}))`;
-            if (nextFilter !== lastOrbSvgFilter) {
-              orbSvgEl.style.filter = nextFilter;
-              lastOrbSvgFilter = nextFilter;
+          // Apply GPU transforms to Raphael SVG layers ONLY when Raphael is active
+          if (isRaphael) {
+            ringOuterEl.style.transform = `rotate(${angleOuter.toFixed(3)}deg)`;
+            ringRunesEl.style.transform = `rotate(${angleRunes.toFixed(3)}deg)`;
+            ringInnerEl.style.transform = `rotate(${angleInner.toFixed(3)}deg)`;
+            coreGroupEl.style.transform = `scale(${coreScale.toFixed(4)})`;
+            if (dodecActiveHaloEl) {
+              dodecActiveHaloEl.style.opacity = Math.min(
+                1,
+                0.22 +
+                  activity * 0.52 +
+                  vLevel * 0.45 +
+                  pulseWave * (0.06 + activity * 0.1),
+              ).toFixed(3);
+            }
+            if (orbSvgEl) {
+              const glowBlur = (4 + vLevel * 20).toFixed(1);
+              const glowAlpha = (0.14 + vLevel * 0.68).toFixed(3);
+              const glowRgb =
+                activity > 0.35 || vLevel > 0.15
+                  ? "245, 168, 76"
+                  : "255, 214, 102";
+              const nextFilter = `drop-shadow(0 0 ${glowBlur}px rgba(${glowRgb}, ${glowAlpha}))`;
+              if (nextFilter !== lastOrbSvgFilter) {
+                orbSvgEl.style.filter = nextFilter;
+                lastOrbSvgFilter = nextFilter;
+              }
             }
           }
 
@@ -5862,8 +5876,8 @@
             const intensityBoost = 0.62 + activity * 0.5 + vLevel * 0.55;
             for (let i = 0; i < beams.length; i++) {
               const b = beams[i];
-              const theta = b.angle + angleBeams * (b.isSharp ? 0.9 : -0.5);
-              const shimmer = 0.55 + 0.45 * Math.sin(timeSec * b.pulseFreq * (1 + activity * 1.4) + b.phase);
+              const theta = b.angle + (b.isSharp ? sageBeamPhaseSharp : sageBeamPhaseSoft);
+              const shimmer = 0.55 + 0.45 * Math.sin(timeSec * b.pulseFreq + b.phase);
               const rayLen = maxRayLen * b.lengthFactor * (0.85 + shimmer * 0.22 + activity * 0.14);
               const x2 = cx + Math.cos(theta) * rayLen;
               const y2 = cy + Math.sin(theta) * rayLen;
@@ -5923,18 +5937,19 @@
               frontCtx.restore();
             }
 
-            // 3. Intersecting 3D white / ice-cyan tilted gyroscope orbital rings
+            // 3. Intersecting 3D white / ice-cyan tilted gyroscope orbital rings (continuous dt phase, zero cusp/seam)
             const gyroScale = (1 + vLevel * 0.08) * scale;
             for (let i = 0; i < gyroRings.length; i++) {
               const gr = gyroRings[i];
-              const rot = gr.baseTilt + angleBeams * gr.spinSpeed * 1.8;
-              const squeeze = 0.55 + 0.45 * Math.abs(Math.cos(timeSec * gr.tiltFreq * (1 + activity * 0.9) + i * 1.4));
+              gr.rotAngle += 0.14 * gr.spinSpeed * 1.8 * speedMult * dt;
+              gr.tiltPhase += gr.tiltFreq * (1 + activity * 0.9) * motionScale * dt;
+              const squeeze = 0.55 + 0.45 * (0.5 + 0.5 * Math.cos(gr.tiltPhase));
               const rx = gr.rx * gyroScale;
               const ry = Math.max(16 * scale, gr.ry * squeeze * gyroScale);
 
               frontCtx.save();
               frontCtx.translate(cx, cy);
-              frontCtx.rotate(rot);
+              frontCtx.rotate(gr.rotAngle);
 
               // Soft ice-cyan outer glow pass
               frontCtx.strokeStyle = `rgba(103, 232, 249, ${(gr.alpha * (0.4 + activity * 0.25 + vLevel * 0.3)).toFixed(3)})`;
@@ -5952,10 +5967,10 @@
               frontCtx.restore();
             }
 
-            // 4. Inner rotating white hexagonal frame around core (matches anime reference)
+            // 4. Inner rotating white hexagonal frame around core (continuous unwrapped phase)
             frontCtx.save();
             frontCtx.translate(cx, cy);
-            frontCtx.rotate(-angleRunes * (Math.PI / 180) * 0.8);
+            frontCtx.rotate(sageHexAngle);
             const hexR = 60 * coreScale * scale;
             frontCtx.beginPath();
             for (let i = 0; i < 6; i++) {
