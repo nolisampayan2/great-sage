@@ -134,6 +134,22 @@
         color: #ffffff;
         box-shadow: 0 0 16px var(--hud-glow);
       }
+      .top-bar button.hands-free-active {
+        background: var(--hud-hover-bg);
+        border-color: var(--hud-icon-accent);
+        color: #ffffff;
+        box-shadow: 0 0 16px var(--hud-glow);
+        animation: handsFreePulse 1.8s ease-in-out infinite;
+      }
+      @keyframes handsFreePulse {
+        0%,
+        100% {
+          box-shadow: 0 0 8px var(--hud-border);
+        }
+        50% {
+          box-shadow: 0 0 18px var(--hud-glow);
+        }
+      }
 
       /* Hero & Compact Orb Stage */
       .orb-stage {
@@ -1751,6 +1767,14 @@
         Expand
       </button>
       <button id="voiceToggle" onclick="toggleVoice()">Voice: ON</button>
+      <button
+        id="handsFreeToggle"
+        type="button"
+        onclick="toggleHandsFree()"
+        title="Chant Annulment v2 — Hands-Free Voice & Barge-In"
+      >
+        Hands-Free: OFF
+      </button>
       <button onclick="clearChat()">Clear Chat</button>
     </div>
 
@@ -2354,6 +2378,12 @@
       let voiceEnabled = true;
 
       const CHAT_ENDPOINT = "http://127.0.0.1:8000/chat";
+      const CHAT_STREAM_ENDPOINT =
+        location.hostname === "127.0.0.1" ||
+        location.hostname === "localhost" ||
+        location.protocol === "file:"
+          ? "http://127.0.0.1:8000/chat-stream"
+          : "/chat-stream";
       const TTS_ENDPOINT = "http://127.0.0.1:8000/tts";
       const CONTEXT_ENDPOINT = "http://127.0.0.1:8000/context";
       const CONTEXT_CLEAR_ENDPOINT = "http://127.0.0.1:8000/context/clear";
@@ -2974,6 +3004,13 @@
       let currentTtsBlobUrl = null;
       let voiceTimeData = null;
 
+      // Stage 4: Sequential FIFO Audio Queue & Barge-In Stream State
+      let audioQueue = [];
+      let isPlayingQueue = false;
+      let activeStreamAbortController = null;
+      let isStreamingResponse = false;
+      let queueStreamDone = true;
+
       function ensureTtsAudioElement() {
         if (!ttsAudioEl) {
           ttsAudioEl = new Audio();
@@ -3114,8 +3151,29 @@
         }
       }
 
-      function clearChat() {
+      function interruptSpeech() {
+        if (activeStreamAbortController) {
+          try {
+            activeStreamAbortController.abort();
+          } catch (_) {}
+          activeStreamAbortController = null;
+        }
+        isStreamingResponse = false;
+        queueStreamDone = true;
+        audioQueue.length = 0;
+        isPlayingQueue = false;
         stopCurrentSpeech();
+        if (!isThinking) {
+          orb.classList.remove("active");
+          statusEl.textContent = getIdleStatusText();
+          if (!isListening) {
+            notifyChantMicState(false);
+          }
+        }
+      }
+
+      function clearChat() {
+        interruptSpeech();
         clearAttachment();
         clearCapturedContext();
         messages = [{ role: "system", content: SYSTEM_PROMPT }];
@@ -3130,7 +3188,7 @@
         document.getElementById("voiceToggle").textContent =
           `Voice: ${voiceEnabled ? "ON" : "OFF"}`;
         if (!voiceEnabled) {
-          stopCurrentSpeech();
+          interruptSpeech();
           orb.classList.remove("active");
           statusEl.textContent = getIdleStatusText();
         }
@@ -3189,12 +3247,13 @@
       }
 
       window.addEventListener("keydown", (e) => {
-        if (
-          e.key === "Escape" &&
-          skillsModalEl &&
-          skillsModalEl.classList.contains("open")
-        ) {
+        if (e.key !== "Escape") return;
+        if (skillsModalEl && skillsModalEl.classList.contains("open")) {
           closeSkillsModal();
+          return;
+        }
+        if (isSpeaking || isPlayingQueue || isStreamingResponse) {
+          interruptSpeech();
         }
       });
 
@@ -3860,6 +3919,341 @@
         }
       }
 
+      // Stage 4: Sequential FIFO Audio Queue for Sentence-Chunked Voice Streaming
+      function base64Mp3ToBlobUrl(b64Audio) {
+        const binary = atob(b64Audio);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: "audio/mpeg" });
+        return URL.createObjectURL(blob);
+      }
+
+      function finalizeAudioQueueIdle(token) {
+        if (token !== speechToken) return;
+        isPlayingQueue = false;
+        if (queueStreamDone && !isStreamingResponse && audioQueue.length === 0) {
+          isSpeaking = false;
+          setCielSpeaking(false);
+          stopVoiceAnalysis();
+          voiceLevel = 0;
+          if (typeof window.resetCielMouth === "function") {
+            window.resetCielMouth();
+          }
+          orb.classList.remove("active");
+          statusEl.textContent = getIdleStatusText();
+          if (!isThinking && !isListening) {
+            notifyChantMicState(false);
+          }
+        }
+      }
+
+      async function playQueuedAudioChunk(b64Audio, token) {
+        if (token !== speechToken || !voiceEnabled || !b64Audio) return;
+        try {
+          const ctx = ensureAudioGraph();
+          if (ctx && ctx.state === "suspended") {
+            await ctx.resume();
+          }
+        } catch (_) {}
+
+        const audio = ensureTtsAudioElement();
+        const blobUrl = base64Mp3ToBlobUrl(b64Audio);
+        currentTtsBlobUrl = blobUrl;
+        audio.src = blobUrl;
+        const evolution = getActiveEvolution();
+
+        await new Promise((resolve) => {
+          let settled = false;
+          const cleanup = () => {
+            audio.removeEventListener("playing", onPlaying);
+            audio.removeEventListener("ended", onFinish);
+            audio.removeEventListener("pause", onFinish);
+            audio.removeEventListener("error", onFinish);
+            if (currentTtsBlobUrl === blobUrl) {
+              try {
+                URL.revokeObjectURL(blobUrl);
+              } catch (_) {}
+              currentTtsBlobUrl = null;
+            }
+            if (resolvePendingSpeech === finishOnce) {
+              resolvePendingSpeech = null;
+            }
+          };
+
+          const finishOnce = () => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolve();
+          };
+
+          const onPlaying = () => {
+            if (token !== speechToken) return;
+            isSpeaking = true;
+            setCielSpeaking(true);
+            notifyChantMicState(true);
+            orb.classList.add("active");
+            statusEl.textContent =
+              evolution === "ciel"
+                ? "MANAS: CIEL — SPEAKING..."
+                : "Report. Transmitting Response...";
+            if (analyserNode && ttsMediaSource) {
+              startVoiceAnalysis();
+            }
+          };
+
+          const onFinish = () => finishOnce();
+
+          resolvePendingSpeech = finishOnce;
+          audio.addEventListener("playing", onPlaying);
+          audio.addEventListener("ended", onFinish);
+          audio.addEventListener("pause", onFinish);
+          audio.addEventListener("error", onFinish);
+
+          const playPromise = audio.play();
+          if (playPromise && typeof playPromise.catch === "function") {
+            playPromise.catch(() => finishOnce());
+          }
+        });
+      }
+
+      async function processAudioQueue(token) {
+        if (isPlayingQueue) return;
+        isPlayingQueue = true;
+        try {
+          while (
+            audioQueue.length > 0 &&
+            token === speechToken &&
+            voiceEnabled
+          ) {
+            const nextItem = audioQueue.shift();
+            const b64 =
+              typeof nextItem === "string" ? nextItem : nextItem?.audio;
+            if (!b64) continue;
+            await playQueuedAudioChunk(b64, token);
+          }
+        } finally {
+          finalizeAudioQueueIdle(token);
+        }
+      }
+
+      function enqueueStreamAudio(b64Audio, token, seq = null) {
+        if (!voiceEnabled || !b64Audio || token !== speechToken) return;
+        const entry = {
+          seq: typeof seq === "number" ? seq : audioQueue.length,
+          audio: b64Audio,
+        };
+        audioQueue.push(entry);
+        // Maintain strict sequential order if sequence numbers are present
+        if (typeof seq === "number" && audioQueue.length > 1) {
+          audioQueue.sort((a, b) => a.seq - b.seq);
+        }
+        if (!isPlayingQueue) {
+          processAudioQueue(token);
+        }
+      }
+
+      // Helper to determine whether a message should use /chat-stream vs /chat
+      function shouldUseStreamingChat(text, hasAttachment) {
+        if (hasAttachment) return false;
+        const trimmed = String(text || "").trim();
+        if (!trimmed || trimmed.startsWith("/")) return false;
+        const lower = trimmed.toLowerCase();
+        // Keep /chat for local skills that return structured fields or execute immediate actions
+        const legacyPatterns = [
+          /^(?:alter:|alter\s+|use alteration to\s+|alteration:)/i,
+          /^(?:devour\s+)/i,
+          /^(?:remember\s+|please remember\s+|don'?t forget\s+|save to archive:|forget\s+|what do you remember|show archive|list archive|clear archive)/i,
+          /^(?:appraise my screen|appraise screen|look at my screen|see my screen|what'?s on my screen|what is on my screen|check my screen|analyze my screen)/i,
+          /^(?:open\s+|launch\s+)/i,
+          /^(?:set (?:a )?timer|timer for|start (?:a )?timer)/i,
+          /^(?:remind me|daily reminder|watch port|watch process|list parallel tasks|active tasks|cancel task)/i,
+          /^(?:volume\s+|set volume|mute|unmute|pause music|play music|next track|previous track|minimize\s+|maximize\s+)/i,
+          /^(?:pc status|pc stats|system status|check cpu|check ram|cpu usage|ram usage|battery|auto mode)/i,
+        ];
+        return !legacyPatterns.some((re) => re.test(lower));
+      }
+
+      function bindCodeCopyButtons(containerEl) {
+        if (!containerEl) return;
+        containerEl.querySelectorAll(".sage-code-copy").forEach((btn) => {
+          if (btn.dataset.copyBound === "1") return;
+          btn.dataset.copyBound = "1";
+          btn.addEventListener("click", async () => {
+            const block = btn.closest(".sage-code-block");
+            const encodedRaw = block ? block.getAttribute("data-raw-code") : "";
+            let codeText = "";
+            if (encodedRaw) {
+              try {
+                codeText = decodeURIComponent(encodedRaw);
+              } catch (_) {
+                codeText = "";
+              }
+            }
+            if (!codeText) {
+              const codeEl = block ? block.querySelector("code") : null;
+              codeText = codeEl ? codeEl.textContent || "" : "";
+            }
+            if (!codeText) return;
+            try {
+              await navigator.clipboard.writeText(codeText);
+              btn.textContent = "Copied! ✓";
+            } catch (_) {
+              try {
+                const ta = document.createElement("textarea");
+                ta.value = codeText;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                document.body.removeChild(ta);
+                btn.textContent = "Copied! ✓";
+              } catch (__) {
+                btn.textContent = "Failed";
+              }
+            }
+            setTimeout(() => {
+              btn.textContent = "Copy";
+            }, 2000);
+          });
+        });
+      }
+
+      // Stage 4: Chant Annulment v2 — Hands-Free Continuous Voice & Barge-In
+      let handsFreeEnabled = false;
+      let handsFreeRecognition = null;
+      let handsFreeRestartTimer = null;
+
+      function updateHandsFreeButton() {
+        const btn = document.getElementById("handsFreeToggle");
+        if (!btn) return;
+        btn.textContent = `Hands-Free: ${handsFreeEnabled ? "ON" : "OFF"}`;
+        btn.classList.toggle("hands-free-active", handsFreeEnabled);
+      }
+
+      function stopHandsFreeRecognition() {
+        if (handsFreeRestartTimer) {
+          clearTimeout(handsFreeRestartTimer);
+          handsFreeRestartTimer = null;
+        }
+        if (handsFreeRecognition) {
+          const rec = handsFreeRecognition;
+          handsFreeRecognition = null;
+          rec.onend = null;
+          rec.onerror = null;
+          rec.onresult = null;
+          rec.onspeechstart = null;
+          try {
+            rec.stop();
+          } catch (_) {}
+        }
+      }
+
+      function startHandsFreeRecognition() {
+        if (!handsFreeEnabled) return;
+        const SpeechRec =
+          window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+          handsFreeEnabled = false;
+          updateHandsFreeButton();
+          statusEl.textContent =
+            "Notice. Browser SpeechRecognition is unavailable for Hands-Free mode.";
+          return;
+        }
+
+        stopHandsFreeRecognition();
+        const rec = new SpeechRec();
+        rec.lang = "en-US";
+        rec.continuous = true;
+        rec.interimResults = true;
+        handsFreeRecognition = rec;
+
+        rec.onspeechstart = () => {
+          if (isSpeaking || isPlayingQueue || isStreamingResponse) {
+            interruptSpeech();
+          }
+        };
+
+        rec.onresult = (event) => {
+          if (!handsFreeEnabled) return;
+          let interim = "";
+          let finalTranscript = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const res = event.results[i];
+            const piece = res[0]?.transcript || "";
+            if (res.isFinal) {
+              finalTranscript += piece;
+            } else {
+              interim += piece;
+            }
+          }
+          if (interim.trim() && (isSpeaking || isPlayingQueue || isStreamingResponse)) {
+            interruptSpeech();
+          }
+          if (finalTranscript.trim()) {
+            const spoken = finalTranscript.trim();
+            sendMessage(spoken);
+          }
+        };
+
+        rec.onerror = (event) => {
+          if (
+            event.error === "not-allowed" ||
+            event.error === "service-not-allowed"
+          ) {
+            handsFreeEnabled = false;
+            updateHandsFreeButton();
+            stopHandsFreeRecognition();
+            statusEl.textContent =
+              "Notice. Microphone permission denied for Hands-Free mode.";
+          }
+        };
+
+        rec.onend = () => {
+          if (handsFreeRecognition === rec) {
+            handsFreeRecognition = null;
+          }
+          if (handsFreeEnabled) {
+            handsFreeRestartTimer = setTimeout(() => {
+              if (handsFreeEnabled) {
+                startHandsFreeRecognition();
+              }
+            }, 220);
+          }
+        };
+
+        try {
+          rec.start();
+        } catch (_) {
+          handsFreeRestartTimer = setTimeout(() => {
+            if (handsFreeEnabled) {
+              startHandsFreeRecognition();
+            }
+          }, 500);
+        }
+      }
+
+      function toggleHandsFree() {
+        unlockAudioContext();
+        handsFreeEnabled = !handsFreeEnabled;
+        updateHandsFreeButton();
+        if (handsFreeEnabled) {
+          startHandsFreeRecognition();
+          statusEl.textContent =
+            getActiveEvolution() === "ciel"
+              ? "MANAS: CIEL — CHANT ANNULMENT ACTIVE. SPEAK ANYTIME."
+              : "NOTICE. CHANT ANNULMENT ACTIVE. SPEAK ANYTIME.";
+        } else {
+          stopHandsFreeRecognition();
+          if (!isSpeaking && !isThinking) {
+            statusEl.textContent = getIdleStatusText();
+          }
+        }
+      }
+
       // Active spoken countdown timers + Live Countdown HUD + Synthesized Alert Chime
       const timerHudEl = document.getElementById("timerHud");
       let activeTimers = []; // Array of { id, endsAt, label }
@@ -4327,6 +4721,9 @@
         if (!text) return;
 
         unlockAudioContext();
+        if (isSpeaking || isPlayingQueue || isStreamingResponse) {
+          interruptSpeech();
+        }
         document.body.classList.add("chat-active");
         userInput.value = "";
 
@@ -4450,6 +4847,117 @@
           // Hide Thought Acceleration pill right as the prompt consumes it
           renderCapturedContextPill(0);
           const activeEvolution = getActiveEvolution();
+
+          // Stage 4: Zero-Lag Sentence-Chunked Voice Streaming for normal conversational messages
+          if (shouldUseStreamingChat(text, Boolean(attachmentPayload))) {
+            const streamController = new AbortController();
+            activeStreamAbortController = streamController;
+            isStreamingResponse = true;
+            queueStreamDone = false;
+            const streamSpeechToken = ++speechToken;
+            audioQueue.length = 0;
+            isPlayingQueue = false;
+
+            const aiDiv = document.createElement("div");
+            aiDiv.className = "msg ai";
+            chatBox.appendChild(aiDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            let accumulatedText = "";
+            let renderScheduled = false;
+            const flushRender = () => {
+              renderScheduled = false;
+              const formatted = formatSageSubtitleHtml(accumulatedText);
+              aiDiv.classList.toggle("has-structured", formatted.hasStructured);
+              aiDiv.innerHTML = formatted.html;
+              chatBox.scrollTop = chatBox.scrollHeight;
+            };
+            const scheduleRender = () => {
+              if (!renderScheduled) {
+                renderScheduled = true;
+                requestAnimationFrame(flushRender);
+              }
+            };
+
+            const res = await fetch(CHAT_STREAM_ENDPOINT, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                messages: messages,
+                persona: activeEvolution,
+                evolution: activeEvolution,
+                voice_enabled: voiceEnabled,
+              }),
+              signal: streamController.signal,
+            });
+
+            if (!res.ok || !res.body) {
+              throw new Error(`Stream HTTP ${res.status}`);
+            }
+
+            isThinking = false;
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder("utf-8");
+            let sseBuffer = "";
+
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              sseBuffer += decoder.decode(value, { stream: true });
+
+              let sepIdx;
+              while ((sepIdx = sseBuffer.indexOf("\n\n")) !== -1) {
+                const rawEvent = sseBuffer.slice(0, sepIdx);
+                sseBuffer = sseBuffer.slice(sepIdx + 2);
+                const dataLines = rawEvent
+                  .split("\n")
+                  .filter((l) => l.startsWith("data:"))
+                  .map((l) => l.slice(5).trim());
+                if (!dataLines.length) continue;
+
+                let evt;
+                try {
+                  evt = JSON.parse(dataLines.join("\n"));
+                } catch (_) {
+                  continue;
+                }
+
+                if (evt.type === "token" && typeof evt.text === "string") {
+                  accumulatedText += evt.text;
+                  scheduleRender();
+                } else if (evt.type === "audio" && evt.audio) {
+                  enqueueStreamAudio(
+                    evt.audio,
+                    streamSpeechToken,
+                    typeof evt.seq === "number" ? evt.seq : null,
+                  );
+                } else if (evt.type === "done") {
+                  queueStreamDone = true;
+                }
+              }
+            }
+
+            // Finalize stream state and rendered DOM
+            if (activeStreamAbortController === streamController) {
+              activeStreamAbortController = null;
+            }
+            isStreamingResponse = false;
+            queueStreamDone = true;
+            flushRender();
+            bindCodeCopyButtons(aiDiv);
+
+            if (accumulatedText.trim()) {
+              messages.push({ role: "assistant", content: accumulatedText });
+            } else {
+              aiDiv.remove();
+            }
+
+            if (!isPlayingQueue && audioQueue.length === 0) {
+              finalizeAudioQueueIdle(streamSpeechToken);
+            }
+            return;
+          }
+
           const requestBody = attachmentPayload
             ? {
                 messages: messages,
@@ -4503,6 +5011,11 @@
           }
         } catch (err) {
           isThinking = false;
+          isStreamingResponse = false;
+          queueStreamDone = true;
+          if (err && err.name === "AbortError") {
+            return;
+          }
           isSpeaking = false;
           notifyChantMicState(false);
           orb.classList.remove("active");
