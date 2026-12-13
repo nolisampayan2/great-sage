@@ -3869,7 +3869,7 @@ async def _synthesize_tts_bytes(
     rate = profile["rate"]
     pitch = profile["pitch"]
 
-    max_attempts = 3 if (evo == "ciel" and not allow_fallback) else (2 if evo == "ciel" else 1)
+    max_attempts = 2 if evo == "ciel" else 1
     last_exc: Exception | None = None
 
     for attempt in range(1, max_attempts + 1):
@@ -3894,7 +3894,7 @@ async def _synthesize_tts_bytes(
                 print(
                     f"[TTS Retry] {primary_voice} stream chunk failed on attempt {attempt} ({type(exc).__name__}: {exc}); retrying..."
                 )
-                await asyncio.sleep(0.2)
+                await asyncio.sleep(0.05)
                 continue
             break
 
@@ -3935,6 +3935,7 @@ async def synthesize_chunk_b64(text: str, evolution: str) -> str:
 
 _SENTENCE_BOUNDARY_RE = re.compile(r"(?:(?<!\d)[.!?:](?=\s|$)|\n+)")
 _FIRST_CLAUSE_BOUNDARY_RE = re.compile(r"(?:(?<!\d)[.!?:,;](?=\s|$)|\n+)")
+_CIEL_FIRST_CLAUSE_BOUNDARY_RE = re.compile(r"(?:(?<!\d)[.!?,;](?=\s|$)|\n+)")
 _CIEL_SENTENCE_BOUNDARY_RE = re.compile(r"(?:(?<!\d)[.!?](?=\s|$)|\n+)")
 
 
@@ -3946,8 +3947,10 @@ def _extract_stream_sentences(
 ) -> tuple[list[str], str, bool, bool]:
     """Extract ready-to-speak sentences from a streaming token buffer while handling fenced code blocks cleanly.
 
-    - For Manas: Ciel (`evolution == "ciel"`), only splits on true sentence endings (`.`, `!`, `?`, or newline)
-      and requires at least 6 words before flushing so `edge-tts` never shifts pitch/style on tiny fragments.
+    - For Manas: Ciel (`evolution == "ciel"`):
+      * Very first chunk (`is_first_chunk=True`): allows fast flush at 3+ words on `,`, `;`, `.`, `!`, `?`, or newline.
+      * Subsequent chunks (`is_first_chunk=False`): splits only on true sentence endings (`.`, `!`, `?`, or newline)
+        with a 6-word minimum so `edge-tts` prosody stays steady without voice/pitch jumps.
     - For Great Sage & Wisdom King Raphael, allows a faster first-clause split on `,` or `;` (>= 4 words).
     """
     sentences: list[str] = []
@@ -3976,9 +3979,13 @@ def _extract_stream_sentences(
             in_code_block = True
             continue
 
-        # Ciel: strict true sentence endings (. ! ? or newline) with >= 6 words for steady prosody
+        # Ciel: fast 3+ word first-clause flush, then strict true sentence endings (>= 6 words)
         if is_ciel:
-            pattern = _CIEL_SENTENCE_BOUNDARY_RE
+            pattern = (
+                _CIEL_FIRST_CLAUSE_BOUNDARY_RE
+                if is_first_chunk
+                else _CIEL_SENTENCE_BOUNDARY_RE
+            )
         else:
             pattern = _FIRST_CLAUSE_BOUNDARY_RE if is_first_chunk else _SENTENCE_BOUNDARY_RE
 
@@ -3991,7 +3998,8 @@ def _extract_stream_sentences(
                 break
             candidate = buffer[:end_pos].strip()
             if is_ciel:
-                if len(candidate.split()) >= 6:
+                min_words = 3 if is_first_chunk else 6
+                if len(candidate.split()) >= min_words:
                     sentences.append(candidate)
                     buffer = buffer[end_pos:].lstrip(" ")
                     is_first_chunk = False
@@ -4183,10 +4191,16 @@ async def chat_stream(req: ChatRequest):
             except Exception as exc:
                 print(f"[TTS Worker] Error: {type(exc).__name__}: {exc}")
 
-        tts_task = asyncio.create_task(tts_worker()) if req.voice_enabled else None
+        is_ciel_single_clip = bool(req.voice_enabled and persona == "ciel")
+        tts_task = (
+            asyncio.create_task(tts_worker())
+            if (req.voice_enabled and not is_ciel_single_clip)
+            else None
+        )
 
         async def llm_producer():
             sentence_buffer = ""
+            full_reply_text = ""
             in_code_block = False
             is_first_chunk = True
             streamed_any = False
@@ -4246,10 +4260,11 @@ async def chat_stream(req: ChatRequest):
                                         continue
 
                                     streamed_any = True
+                                    full_reply_text += delta
                                     # Push token immediately without ever awaiting TTS
                                     sse_queue.put_nowait({"type": "token", "text": delta})
 
-                                    if req.voice_enabled:
+                                    if req.voice_enabled and not is_ciel_single_clip:
                                         sentence_buffer += delta
                                         (
                                             ready_sentences,
@@ -4279,15 +4294,31 @@ async def chat_stream(req: ChatRequest):
 
                 if not streamed_any:
                     sse_queue.put_nowait({"type": "token", "text": EXHAUSTED_MESSAGE})
-                    if req.voice_enabled:
+                    if is_ciel_single_clip:
+                        full_reply_text = EXHAUSTED_MESSAGE
+                    elif req.voice_enabled:
                         tts_queue.put_nowait(EXHAUSTED_MESSAGE)
-                elif req.voice_enabled:
-                    # Flush any remaining text buffer at end of stream
+                elif req.voice_enabled and not is_ciel_single_clip:
+                    # Flush any remaining text buffer at end of stream (Sage / Raphael)
                     tail = sentence_buffer.strip()
                     if in_code_block:
                         tail = "Check the code block on screen."
                     if tail:
                         tts_queue.put_nowait(tail)
+
+                # Manas: Ciel — synthesize full reply as one continuous edge-tts clip
+                if is_ciel_single_clip and full_reply_text.strip():
+                    ciel_spoken = sanitize_for_tts(full_reply_text, evolution="ciel")
+                    if ciel_spoken:
+                        audio_b64 = await synthesize_chunk_b64(ciel_spoken, "ciel")
+                        if audio_b64:
+                            sse_queue.put_nowait(
+                                {
+                                    "type": "audio",
+                                    "seq": 0,
+                                    "audio": audio_b64,
+                                }
+                            )
             except asyncio.CancelledError:
                 raise
             finally:
