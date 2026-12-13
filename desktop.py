@@ -236,13 +236,17 @@ def apply_window_icon(window_title: str = "Great Sage") -> None:
             wintypes.UINT,
         ]
         user32.LoadImageW.restype = wintypes.HANDLE
-        user32.SendMessageW.argtypes = [
+        user32.SendMessageTimeoutW.argtypes = [
             wintypes.HWND,
             wintypes.UINT,
             wintypes.WPARAM,
             wintypes.LPARAM,
+            wintypes.UINT,
+            wintypes.UINT,
+            ctypes.POINTER(ctypes.c_ssize_t),
         ]
-        user32.SendMessageW.restype = ctypes.c_ssize_t
+        user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+        SMTO_ABORTIFHUNG = 0x0002
 
         hwnd = None
         for _ in range(15):
@@ -259,10 +263,15 @@ def apply_window_icon(window_title: str = "Great Sage") -> None:
         hicon_big = user32.LoadImageW(
             None, ICON_PATH, IMAGE_ICON, 64, 64, LR_LOADFROMFILE
         )
+        res_ptr = ctypes.c_ssize_t(0)
         if hicon_small:
-            user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_small)
+            user32.SendMessageTimeoutW(
+                hwnd, WM_SETICON, ICON_SMALL, hicon_small, SMTO_ABORTIFHUNG, 250, ctypes.byref(res_ptr)
+            )
         if hicon_big:
-            user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big)
+            user32.SendMessageTimeoutW(
+                hwnd, WM_SETICON, ICON_BIG, hicon_big, SMTO_ABORTIFHUNG, 250, ctypes.byref(res_ptr)
+            )
     except Exception:
         pass
 
@@ -716,11 +725,37 @@ def main() -> None:
         wait_for_server(APP_URL, timeout=10.0)
 
     state_lock = threading.Lock()
+    ui_op_lock = threading.Lock()
     state = {"visible": True, "expanded": False, "quitting": False}
     tray_ref: dict[str, object] = {"icon": None, "hotkeys": None}
     window_ref: dict[str, object] = {"window": None}
 
-    def position_and_show(expanded: bool) -> None:
+    def is_window_usable() -> bool:
+        with state_lock:
+            quitting = state["quitting"]
+        return (not quitting) and (window_ref["window"] is not None)
+
+    def safe_evaluate_js(script: str, delay: float = 0.0) -> None:
+        """Run window.evaluate_js asynchronously on a daemon thread only when the window is visible and alive."""
+        def _runner() -> None:
+            if delay > 0:
+                time.sleep(delay)
+            with state_lock:
+                if state["quitting"] or not state["visible"]:
+                    return
+            win = window_ref["window"]
+            if win is None:
+                return
+            try:
+                win.evaluate_js(script)
+            except Exception:
+                pass
+
+        threading.Thread(target=_runner, daemon=True).start()
+
+    def position_and_show(expanded: bool, sync_js: bool = True) -> None:
+        if not is_window_usable():
+            return
         win = window_ref["window"]
         if win is None:
             return
@@ -728,56 +763,72 @@ def main() -> None:
             (EXPANDED_WIDTH, EXPANDED_HEIGHT) if expanded else (HUD_WIDTH, HUD_HEIGHT)
         )
         x, y, w, h = get_workarea_centered_bounds(target_w, target_h)
-        try:
-            win.restore()
-        except Exception:
-            pass
-        try:
-            win.resize(w, h)
-            win.move(x, y)
-        except Exception:
-            pass
-        try:
-            win.on_top = not expanded
-        except Exception:
-            pass
-        try:
-            win.show()
-        except Exception:
-            pass
-        try:
+        with ui_op_lock:
+            if not is_window_usable():
+                return
+            try:
+                win.restore()
+            except Exception:
+                pass
+            try:
+                win.resize(w, h)
+                win.move(x, y)
+            except Exception:
+                pass
+            try:
+                win.on_top = not expanded
+            except Exception:
+                pass
+            try:
+                win.show()
+            except Exception:
+                pass
+
+        if sync_js:
             label = "Compact" if expanded else "Expand"
-            win.evaluate_js(
+            safe_evaluate_js(
                 f"const b = document.getElementById('expandToggle'); if (b) b.textContent = '{label}';"
                 "if (window.refreshCapturedContext) window.refreshCapturedContext();"
                 "const el = document.getElementById('userInput'); if (el) el.focus();"
             )
-        except Exception:
-            pass
 
     def summon_hud() -> None:
+        if not is_window_usable():
+            return
         with state_lock:
             state["visible"] = True
             state["expanded"] = False
-        position_and_show(expanded=False)
+        position_and_show(expanded=False, sync_js=True)
+
+    def summon_hud_async() -> None:
+        threading.Thread(target=summon_hud, daemon=True).start()
 
     def restore_current_hud() -> None:
+        if not is_window_usable():
+            return
         with state_lock:
             state["visible"] = True
             expanded = state["expanded"]
-        position_and_show(expanded=expanded)
+        position_and_show(expanded=expanded, sync_js=True)
 
     def hide_window() -> None:
         win = window_ref["window"]
         with state_lock:
             state["visible"] = False
-        if win is not None:
-            try:
-                win.hide()
-            except Exception:
-                pass
+            quitting = state["quitting"]
+        if win is not None and not quitting:
+            with ui_op_lock:
+                try:
+                    win.hide()
+                except Exception:
+                    pass
+
+    def hide_window_async() -> None:
+        threading.Thread(target=hide_window, daemon=True).start()
 
     def toggle_window() -> None:
+        if not is_window_usable():
+            return
         with state_lock:
             currently_visible = state["visible"]
         if currently_visible:
@@ -788,11 +839,16 @@ def main() -> None:
 
     class DesktopApi:
         def toggle_expand(self) -> dict[str, bool]:
+            # Never block or call evaluate_js synchronously inside a pywebview JS API callback
             with state_lock:
                 state["expanded"] = not state["expanded"]
                 expanded = state["expanded"]
                 state["visible"] = True
-            position_and_show(expanded=expanded)
+            threading.Thread(
+                target=position_and_show,
+                kwargs={"expanded": expanded, "sync_js": False},
+                daemon=True,
+            ).start()
             return {"expanded": expanded}
 
     init_x, init_y, init_w, init_h = get_workarea_centered_bounds(HUD_WIDTH, HUD_HEIGHT)
@@ -814,12 +870,15 @@ def main() -> None:
         with state_lock:
             if state["quitting"]:
                 return True
-        hide_window()
+            state["visible"] = False
+        hide_window_async()
         return False
 
     def quit_app(icon=None, item=None) -> None:
         with state_lock:
             state["quitting"] = True
+            state["visible"] = False
+        window_ref["window"] = None
         chant = tray_ref.get("chant")
         if chant is not None:
             try:
@@ -841,25 +900,25 @@ def main() -> None:
         os._exit(0)
 
     def send_tray_notification(title: str, message: str) -> None:
-        ti = tray_ref.get("icon")
-        if ti is not None:
-            try:
-                ti.notify(message, title)
-            except Exception:
-                pass
+        def _notify() -> None:
+            ti = tray_ref.get("icon")
+            if ti is not None:
+                try:
+                    ti.notify(message, title)
+                except Exception:
+                    pass
+
+        threading.Thread(target=_notify, daemon=True).start()
 
     def on_wake_word_detected() -> None:
-        # Summon centered HUD WITHOUT running clipboard capture, then start hands-free voice input
+        # Only summon if user explicitly enabled Chant Annulment wake-word mode
+        if not chant_controller.enabled or not is_window_usable():
+            return
         summon_hud()
-        win = window_ref.get("window")
-        if win is not None:
-            try:
-                time.sleep(0.18)
-                win.evaluate_js(
-                    "if (window.triggerChantAnnulment) window.triggerChantAnnulment();"
-                )
-            except Exception:
-                pass
+        safe_evaluate_js(
+            "if (window.triggerChantAnnulment) window.triggerChantAnnulment();",
+            delay=0.18,
+        )
 
     chant_controller = ChantAnnulmentController(on_wake_word_detected)
     tray_ref["chant"] = chant_controller
@@ -877,7 +936,7 @@ def main() -> None:
     # Wire Live Screen Appraisal, single-instance summon, desktop toast, and Chant Annulment hooks
     server.BEFORE_SCREEN_CAPTURE = hide_window
     server.AFTER_SCREEN_CAPTURE = restore_current_hud
-    server.SUMMON_WINDOW_CALLBACK = summon_hud
+    server.SUMMON_WINDOW_CALLBACK = summon_hud_async
     server.NOTIFY_CALLBACK = send_tray_notification
     server.CHANT_TOGGLE_CALLBACK = toggle_chant_from_backend
     server.CHANT_MIC_STATE_CALLBACK = chant_controller.set_mic_busy
@@ -889,27 +948,34 @@ def main() -> None:
         target=apply_window_icon, daemon=True
     ).start()
 
-    # Start Chant Annulment in background (defaults ON if openwakeword + mic initialize cleanly)
-    chant_controller.start()
+    # Keep background Vosk wake-word listener OFF by default so speaker audio (e.g. YouTube)
+    # never triggers false pop-ups or unwanted listening; user can opt in via Tray or /chant on.
 
-    # Start system tray icon in background daemon thread
+    # Start system tray icon in background daemon thread (all callbacks offloaded to daemon threads)
     tray_menu = pystray.Menu(
         pystray.MenuItem(
             "Summon Great Sage (Ctrl+Alt+G)",
-            lambda icon, item: summon_hud(),
+            lambda icon, item: summon_hud_async(),
             default=True,
         ),
         pystray.MenuItem(
             "Hide to Tray",
-            lambda icon, item: hide_window(),
+            lambda icon, item: hide_window_async(),
         ),
         pystray.MenuItem(
             lambda item: f"Chant Annulment: {'ON' if chant_controller.enabled else 'OFF'}",
-            lambda icon, item: toggle_chant_from_backend(None),
+            lambda icon, item: threading.Thread(
+                target=toggle_chant_from_backend, args=(None,), daemon=True
+            ).start(),
             checked=lambda item: chant_controller.enabled,
         ),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("Quit Great Sage", quit_app),
+        pystray.MenuItem(
+            "Quit Great Sage",
+            lambda icon, item: threading.Thread(
+                target=quit_app, args=(icon, item), daemon=True
+            ).start(),
+        ),
     )
     tray_icon = pystray.Icon(
         "GreatSage",
