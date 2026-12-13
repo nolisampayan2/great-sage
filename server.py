@@ -288,6 +288,8 @@ class ChatRequest(BaseModel):
     message: Optional[str] = None
     attachment: Attachment | None = None
     persona: str = "sage"
+    evolution: Optional[str] = None
+    voice_enabled: bool = True
 
 
 class TTSRequest(BaseModel):
@@ -376,9 +378,29 @@ TTS_STUTTER_RE = re.compile(r"\b([A-Za-z])-\1([A-Za-z']*)\b", re.IGNORECASE)
 TTS_HMPH_RE = re.compile(r"\bhmph[!.,?]*", re.IGNORECASE)
 TTS_COMIC_INTERJ_RE = re.compile(r"\b(?:tch|pfft|mph|bleh|grr)[!.,?]*\s*", re.IGNORECASE)
 TTS_CIEL_PHONETIC_RE = re.compile(r"\bCiel\b", re.IGNORECASE)
+TTS_CIEL_ELLIPSIS_RE = re.compile(r"(?:\.{2,}|…+)")
+TTS_CIEL_STACKED_EXCL_RE = re.compile(r"(?:[!?]{2,})")
+
+TTS_VOICE_PROFILES = {
+    "ciel": {
+        "voice": "en-IE-EmilyNeural",
+        "rate": "+12%",
+        "pitch": "+14Hz",
+    },
+    "raphael": {
+        "voice": "en-US-AriaNeural",
+        "rate": "-5%",
+        "pitch": "-4Hz",
+    },
+    "sage": {
+        "voice": "en-US-AriaNeural",
+        "rate": "-5%",
+        "pitch": "-4Hz",
+    },
+}
 
 
-def clean_text_for_tts(text: str) -> str:
+def clean_text_for_tts(text: str, evolution: str = "sage") -> str:
     """Sanitize spoken TTS text (code blocks, markdown, phonetic Ciel, stutters, emojis, emotes, comic interjections, URLs) without altering chat UI."""
     cleaned = text or ""
     # Replace fenced code blocks first so raw code syntax never reaches edge-tts
@@ -400,10 +422,17 @@ def clean_text_for_tts(text: str) -> str:
     # Replace vowelless comic interjections that edge-tts spells letter-by-letter
     cleaned = TTS_HMPH_RE.sub("Hmm,", cleaned)
     cleaned = TTS_COMIC_INTERJ_RE.sub("", cleaned)
+    # In Ciel mode, normalize stacked punctuation (!!, ?!, ...) so edge-tts keeps steady prosody
+    if normalize_persona(evolution) == "ciel":
+        cleaned = TTS_CIEL_ELLIPSIS_RE.sub(".", cleaned)
+        cleaned = TTS_CIEL_STACKED_EXCL_RE.sub("!", cleaned)
     # Phonetic pronunciation for Ciel -> Seel
     cleaned = TTS_CIEL_PHONETIC_RE.sub("Seel", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return cleaned or (text or "")
+
+
+sanitize_for_tts = clean_text_for_tts
 
 
 URL_FETCH_TIMEOUT_SECONDS = 10.0
@@ -3605,19 +3634,488 @@ async def chat(req: ChatRequest):
     }
 
 
+async def _synthesize_tts_bytes(
+    text: str, evolution: str, allow_fallback: bool = True
+) -> bytes:
+    """Synthesize a single sentence/chunk to MP3 bytes completely in memory (BytesIO, zero disk I/O)."""
+    evo = normalize_persona(evolution)
+    spoken_text = clean_text_for_tts(text, evolution=evo)
+    if not spoken_text or not re.search(r"[A-Za-z0-9]", spoken_text):
+        return b""
+
+    profile = TTS_VOICE_PROFILES[evo]
+    primary_voice = profile["voice"]
+    rate = profile["rate"]
+    pitch = profile["pitch"]
+
+    max_attempts = 3 if (evo == "ciel" and not allow_fallback) else (2 if evo == "ciel" else 1)
+    last_exc: Exception | None = None
+
+    for attempt in range(1, max_attempts + 1):
+        buf = io.BytesIO()
+        try:
+            communicate = edge_tts.Communicate(
+                spoken_text,
+                primary_voice,
+                rate=rate,
+                pitch=pitch,
+            )
+            async for chunk in communicate.stream():
+                if chunk["type"] == "audio":
+                    buf.write(chunk["data"])
+            data = buf.getvalue()
+            if data:
+                return data
+            raise RuntimeError("Empty audio stream returned by edge-tts")
+        except Exception as exc:
+            last_exc = exc
+            if evo == "ciel" and attempt < max_attempts:
+                print(
+                    f"[TTS Retry] {primary_voice} stream chunk failed on attempt {attempt} ({type(exc).__name__}: {exc}); retrying..."
+                )
+                await asyncio.sleep(0.2)
+                continue
+            break
+
+    if evo == "ciel" and allow_fallback:
+        print(
+            f"[TTS Fallback] {primary_voice} failed after {max_attempts} attempts ({type(last_exc).__name__}: {last_exc}); falling back to en-US-AriaNeural"
+        )
+        fallback_buf = io.BytesIO()
+        try:
+            fallback_comm = edge_tts.Communicate(
+                spoken_text,
+                "en-US-AriaNeural",
+                rate="+10%",
+                pitch="+14Hz",
+            )
+            async for chunk in fallback_comm.stream():
+                if chunk["type"] == "audio":
+                    fallback_buf.write(chunk["data"])
+            return fallback_buf.getvalue()
+        except Exception as fb_exc:
+            print(f"[TTS Fallback] en-US-AriaNeural also failed: {type(fb_exc).__name__}: {fb_exc}")
+            return b""
+
+    if last_exc is not None:
+        print(
+            f"[TTS Stream] {primary_voice} failed after {max_attempts} attempts ({type(last_exc).__name__}: {last_exc}); skipping chunk to preserve voice consistency"
+        )
+    return b""
+
+
+async def synthesize_chunk_b64(text: str, evolution: str) -> str:
+    """Synthesize a single streamed chunk to base64 MP3 without mid-stream voice fallback swaps."""
+    mp3_bytes = await _synthesize_tts_bytes(text, evolution, allow_fallback=False)
+    if not mp3_bytes:
+        return ""
+    return base64.b64encode(mp3_bytes).decode("ascii")
+
+
+_SENTENCE_BOUNDARY_RE = re.compile(r"(?:(?<!\d)[.!?:](?=\s|$)|\n+)")
+_FIRST_CLAUSE_BOUNDARY_RE = re.compile(r"(?:(?<!\d)[.!?:,;](?=\s|$)|\n+)")
+_CIEL_SENTENCE_BOUNDARY_RE = re.compile(r"(?:(?<!\d)[.!?](?=\s|$)|\n+)")
+
+
+def _extract_stream_sentences(
+    buffer: str,
+    in_code_block: bool,
+    is_first_chunk: bool = False,
+    evolution: str = "sage",
+) -> tuple[list[str], str, bool, bool]:
+    """Extract ready-to-speak sentences from a streaming token buffer while handling fenced code blocks cleanly.
+
+    - For Manas: Ciel (`evolution == "ciel"`), only splits on true sentence endings (`.`, `!`, `?`, or newline)
+      and requires at least 6 words before flushing so `edge-tts` never shifts pitch/style on tiny fragments.
+    - For Great Sage & Wisdom King Raphael, allows a faster first-clause split on `,` or `;` (>= 4 words).
+    """
+    sentences: list[str] = []
+    is_ciel = normalize_persona(evolution) == "ciel"
+
+    while True:
+        fence_idx = buffer.find("```")
+        if in_code_block:
+            if fence_idx == -1:
+                # Still inside fenced code block; wait for closing fence
+                break
+            # Closing fence found -> discard code contents and announce code block once
+            buffer = buffer[fence_idx + 3 :]
+            in_code_block = False
+            sentences.append("Check the code block on screen.")
+            is_first_chunk = False
+            continue
+
+        if fence_idx != -1:
+            # Flush any prose before opening fence, then enter code-block mode
+            before_fence = buffer[:fence_idx].strip()
+            if before_fence:
+                sentences.append(before_fence)
+                is_first_chunk = False
+            buffer = buffer[fence_idx + 3 :]
+            in_code_block = True
+            continue
+
+        # Ciel: strict true sentence endings (. ! ? or newline) with >= 6 words for steady prosody
+        if is_ciel:
+            pattern = _CIEL_SENTENCE_BOUNDARY_RE
+        else:
+            pattern = _FIRST_CLAUSE_BOUNDARY_RE if is_first_chunk else _SENTENCE_BOUNDARY_RE
+
+        found_split = False
+        for match in pattern.finditer(buffer):
+            end_pos = match.end()
+            token = match.group(0)
+            # For punctuation (not newline), wait until at least 1 char follows so we don't split mid-decimal/ellipsis
+            if token in (".", "!", "?", ":", ",", ";") and end_pos >= len(buffer):
+                break
+            candidate = buffer[:end_pos].strip()
+            if is_ciel:
+                if len(candidate.split()) >= 6:
+                    sentences.append(candidate)
+                    buffer = buffer[end_pos:].lstrip(" ")
+                    is_first_chunk = False
+                    found_split = True
+                    break
+            elif token in (",", ";"):
+                # First-chunk fast clause trigger for Sage/Raphael: require at least 4 words
+                if len(candidate.split()) >= 4:
+                    sentences.append(candidate)
+                    buffer = buffer[end_pos:].lstrip(" ")
+                    is_first_chunk = False
+                    found_split = True
+                    break
+            elif (
+                len(candidate) >= 16
+                or ("\n" in token and len(candidate) >= 8)
+                or (is_first_chunk and len(candidate.split()) >= 3)
+            ):
+                sentences.append(candidate)
+                buffer = buffer[end_pos:].lstrip(" ")
+                is_first_chunk = False
+                found_split = True
+                break
+        if not found_split:
+            break
+
+    return sentences, buffer, in_code_block, is_first_chunk
+
+
+@app.post("/chat-stream")
+async def chat_stream(req: ChatRequest):
+    global CAPTURED_CONTEXT, LAST_ACTIVE_PERSONA
+    persona = normalize_persona(req.evolution or req.persona)
+    LAST_ACTIVE_PERSONA = persona
+    messages = [dict(m) for m in (req.messages or [])]
+    if not messages and req.message:
+        messages = [{"role": "user", "content": req.message}]
+
+    system_prompt = get_persona_system_prompt(persona)
+    if req.voice_enabled:
+        system_prompt += (
+            "\n\nVoice Streaming Mode: Keep replies conversational and concise "
+            "(2 to 4 short sentences). Avoid heavy Markdown bullet lists or tables "
+            "unless the user explicitly asks for a list, breakdown, or code."
+        )
+    if messages and messages[0].get("role") == "system":
+        messages[0]["content"] = system_prompt
+    else:
+        messages.insert(0, {"role": "system", "content": system_prompt})
+
+    # Auto-capture personal facts into Archive
+    latest_text = get_latest_user_text(messages)
+    if latest_text:
+        maybe_auto_capture_fact(latest_text)
+
+    # Thought Acceleration — inject highlighted context if captured
+    if CAPTURED_CONTEXT:
+        ctx_snippet = CAPTURED_CONTEXT
+        CAPTURED_CONTEXT = ""
+        ctx_msg = {
+            "role": "system",
+            "content": (
+                "Thought Acceleration — Highlighted Context captured from the user's screen:\n"
+                f"\"\"\"\n{ctx_snippet}\n\"\"\"\n\n"
+                "Instructions: Use this highlighted context directly to answer the user's request."
+            ),
+        }
+        messages.insert(1, ctx_msg)
+
+    # Archive — Long-Term Memory Injection
+    archived_facts = load_archive()
+    if archived_facts:
+        memory_lines = "\n".join(f"- {item['fact']}" for item in archived_facts)
+        messages.insert(
+            1,
+            {
+                "role": "system",
+                "content": (
+                    "Great Sage Archive — Recorded Long-Term Memory about the user:\n"
+                    f"{memory_lines}\n\n"
+                    "Instructions: Keep these recorded facts in mind and apply them naturally when relevant."
+                ),
+            },
+        )
+
+    # Manas: Ciel — Workspace Repository Context Injection
+    repo_snapshot = load_repo_context()
+    if repo_snapshot and repo_snapshot.get("tree"):
+        messages.insert(
+            1,
+            {
+                "role": "system",
+                "content": (
+                    f"Workspace Repository Snapshot ({repo_snapshot.get('total_files', 0)} files, "
+                    f"{repo_snapshot.get('total_lines', 0)} lines):\n"
+                    f"{repo_snapshot['tree']}\n\n"
+                    "Instructions: Reference this workspace file structure and line counts accurately when answering coding questions."
+                ),
+            },
+        )
+
+    # Predator / Stomach — Knowledge Vault Context Retrieval
+    stomach_hits = retrieve_stomach_context(latest_text, top_k=3)
+    if stomach_hits:
+        stomach_blocks = "\n\n".join(
+            f"[Stomach Source: {hit['title']}]\n{hit['chunk']}" for hit in stomach_hits
+        )
+        messages.insert(
+            1,
+            {
+                "role": "system",
+                "content": (
+                    "Predator Stomach — Isolated Knowledge Vault Context:\n"
+                    f"{stomach_blocks}\n\n"
+                    "Instructions: Reference these isolated source excerpts accurately when relevant to the user's question."
+                ),
+            },
+        )
+
+    # All of Creation — Pasted URL Reader or Live Web Search
+    pasted_url = extract_pasted_url(latest_text)
+    if pasted_url:
+        print(f"[Great Sage] Invoking All of Creation (Stream URL Reader): {pasted_url}")
+        page_text, url_err = await fetch_webpage_text(
+            pasted_url, max_chars=MAX_URL_TEXT_CHARS
+        )
+        if not url_err and page_text:
+            messages.insert(
+                1,
+                {
+                    "role": "system",
+                    "content": (
+                        f"All of Creation — Webpage Reference Context ({pasted_url}):\n"
+                        f"{page_text}\n\n"
+                        "Instructions: Use this retrieved webpage content to summarize or answer the user's question concisely in character. "
+                        "Do not read raw URLs aloud unless explicitly asked."
+                    ),
+                },
+            )
+    else:
+        query, _ = extract_search_query(messages)
+        if query:
+            print(f"[Great Sage] Invoking All of Creation (Stream Web Search): {query}")
+            search_context = await live_web_search(query, max_results=5)
+            if search_context:
+                today_str = date.today().strftime("%B %d, %Y")
+                messages.insert(
+                    1,
+                    {
+                        "role": "system",
+                        "content": (
+                            f"All of Creation — Live Web Search Context (Date: {today_str}):\n"
+                            f"{search_context}\n\n"
+                            "Instructions: Use these live facts to answer concisely and accurately in character. "
+                            "Do not include raw URLs unless explicitly asked."
+                        ),
+                    },
+                )
+
+    def _sse(payload: dict[str, Any]) -> str:
+        return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    async def event_generator():
+        sse_queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+        tts_queue: asyncio.Queue[str | None] = asyncio.Queue()
+
+        async def tts_worker():
+            audio_seq = 0
+            try:
+                while True:
+                    sentence = await tts_queue.get()
+                    try:
+                        if sentence is None:
+                            return
+                        audio_b64 = await synthesize_chunk_b64(sentence, persona)
+                        if audio_b64:
+                            sse_queue.put_nowait(
+                                {
+                                    "type": "audio",
+                                    "seq": audio_seq,
+                                    "audio": audio_b64,
+                                }
+                            )
+                            audio_seq += 1
+                    finally:
+                        tts_queue.task_done()
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:
+                print(f"[TTS Worker] Error: {type(exc).__name__}: {exc}")
+
+        tts_task = asyncio.create_task(tts_worker()) if req.voice_enabled else None
+
+        async def llm_producer():
+            sentence_buffer = ""
+            in_code_block = False
+            is_first_chunk = True
+            streamed_any = False
+
+            try:
+                async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+                    for provider in PROVIDERS:
+                        api_key = provider["api_key"]
+                        if not api_key:
+                            continue
+
+                        headers = {
+                            "Content-Type": "application/json",
+                            "Authorization": f"Bearer {api_key}",
+                            **provider["extra_headers"],
+                        }
+                        payload = {
+                            "model": provider["model"],
+                            "messages": messages,
+                            "temperature": 0.6,
+                            "stream": True,
+                        }
+
+                        try:
+                            async with client.stream(
+                                "POST",
+                                provider["url"],
+                                headers=headers,
+                                json=payload,
+                            ) as res:
+                                if res.status_code != 200:
+                                    print(
+                                        f"[Great Sage] Stream {provider['name']} failed (HTTP {res.status_code}); trying next provider..."
+                                    )
+                                    continue
+
+                                print(
+                                    f"[Great Sage] Streaming via {provider['name']} ({provider['model']})"
+                                )
+                                async for raw_line in res.aiter_lines():
+                                    line = raw_line.strip()
+                                    if not line or not line.startswith("data:"):
+                                        continue
+                                    data_str = line[5:].strip()
+                                    if data_str == "[DONE]":
+                                        break
+                                    try:
+                                        chunk_obj = json.loads(data_str)
+                                        delta = (
+                                            chunk_obj.get("choices", [{}])[0]
+                                            .get("delta", {})
+                                            .get("content")
+                                        )
+                                    except (ValueError, KeyError, IndexError, TypeError):
+                                        continue
+                                    if not delta:
+                                        continue
+
+                                    streamed_any = True
+                                    # Push token immediately without ever awaiting TTS
+                                    sse_queue.put_nowait({"type": "token", "text": delta})
+
+                                    if req.voice_enabled:
+                                        sentence_buffer += delta
+                                        (
+                                            ready_sentences,
+                                            sentence_buffer,
+                                            in_code_block,
+                                            is_first_chunk,
+                                        ) = _extract_stream_sentences(
+                                            sentence_buffer,
+                                            in_code_block,
+                                            is_first_chunk,
+                                            evolution=persona,
+                                        )
+                                        for sent in ready_sentences:
+                                            tts_queue.put_nowait(sent)
+
+                                if streamed_any:
+                                    break
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as exc:
+                            print(
+                                f"[Great Sage] Stream {provider['name']} error ({type(exc).__name__}); falling back..."
+                            )
+                            if streamed_any:
+                                break
+                            continue
+
+                if not streamed_any:
+                    sse_queue.put_nowait({"type": "token", "text": EXHAUSTED_MESSAGE})
+                    if req.voice_enabled:
+                        tts_queue.put_nowait(EXHAUSTED_MESSAGE)
+                elif req.voice_enabled:
+                    # Flush any remaining text buffer at end of stream
+                    tail = sentence_buffer.strip()
+                    if in_code_block:
+                        tail = "Check the code block on screen."
+                    if tail:
+                        tts_queue.put_nowait(tail)
+            except asyncio.CancelledError:
+                raise
+            finally:
+                if tts_task is not None:
+                    tts_queue.put_nowait(None)
+                    try:
+                        await tts_task
+                    except asyncio.CancelledError:
+                        pass
+                sse_queue.put_nowait({"type": "done"})
+                sse_queue.put_nowait(None)
+
+        llm_task = asyncio.create_task(llm_producer())
+
+        try:
+            while True:
+                evt = await sse_queue.get()
+                if evt is None:
+                    break
+                yield _sse(evt)
+        finally:
+            if not llm_task.done():
+                llm_task.cancel()
+            if tts_task is not None and not tts_task.done():
+                tts_task.cancel()
+            await asyncio.gather(
+                *(t for t in (llm_task, tts_task) if t is not None),
+                return_exceptions=True,
+            )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @app.post("/tts")
 async def generate_tts(req: TTSRequest):
-    spoken_text = clean_text_for_tts(req.text)
     evolution = normalize_persona(req.evolution)
-
-    if evolution == "ciel":
-        primary_voice = "en-IE-EmilyNeural"
-        rate = "+12%"
-        pitch = "+14Hz"
-    else:
-        primary_voice = "en-US-AriaNeural"
-        rate = "-5%"
-        pitch = "-4Hz"
+    spoken_text = clean_text_for_tts(req.text, evolution=evolution)
+    profile = TTS_VOICE_PROFILES[evolution]
+    primary_voice = profile["voice"]
+    rate = profile["rate"]
+    pitch = profile["pitch"]
 
     async def audio_stream():
         yielded_any = False
